@@ -42,6 +42,7 @@ var ocupado := false          # durante animações e ecrãs modais de fase
 
 func _ready() -> void:
 	s = Sessao.estado
+	_carregar_dicas()
 	_construir()
 	get_viewport().size_changed.connect(_ajustar)
 	_ajustar()
@@ -330,6 +331,7 @@ func _proxima_proposta() -> void:
 	ocupado = true
 	var cx := _abrir_painel("Proposta de %s" % Mo.nome_j(s, a.de), Rect2(386, 300, 900, 0), false, false)
 	var extra := _fundo("res://arte/ecras/07-diplomacia.webp")
+	_ensinar("acordo", "Um rival propõe um acordo. Com um pacto de paz não se podem atacar nesta ronda.")
 	if a.texto: cx.add_child(_t("“%s”" % a.texto, 26))
 	cx.add_child(_t("Oferece: %s" % _lado(a.dar), 30, true))
 	cx.add_child(_t("Pede: %s" % _lado(a.receber), 30, true))
@@ -422,6 +424,7 @@ func _iniciar_planeamento() -> void:
 		if not n.incapacitado and sel == "": sel = n.id
 	_atualizar()
 	_dica_planeamento()
+	_ensinar("mapa", "Este é o teu navio. Toca num porto com anel dourado: ficas onde estás ou vais para um porto vizinho.")
 
 func _dica_planeamento() -> void:
 	if s.fase != "planeamento": return
@@ -483,6 +486,7 @@ func _proximo_combate() -> void:
 	var rival: String = Mo.nome_j(s, c.defensor) if atac else ("um navio sem bandeira" if c.anonimo else Mo.nome_j(s, c.atacante))
 	var cx := _abrir_painel(("Atacas %s" % rival) if atac else ("És atacado por %s" % rival), Rect2(136, 548, 1400, 0), false, false)
 	var extra := _fundo("res://arte/ecras/06-combate.webp")
+	_ensinar("combate", "Escolhe em segredo. Bombardear tira casco, Abordar rouba carga, Manobrar defende e Retirar foge.")
 	var meu = Mo.navio(s, c.navioA if atac else c.navioD)
 	var outro = Mo.navio(s, c.navioD if atac else c.navioA)
 	_placa_navio(extra, Vector2(226, 40), meu)
@@ -533,6 +537,7 @@ func _placa_navio(extra: Control, pos: Vector2, n: Dictionary) -> void:
 
 func _mostrar_resolucao() -> void:
 	var cx := _abrir_painel("Fim da ronda %d" % s.ronda, Rect2(236, 50, 1200, 800), true, false)
+	_ensinar("pontos", "Ganha quem tiver mais Pontos de Legado ao fim de %d rondas: moedas, influência nos portos, contratos e a missão secreta (nas espadas do mapa)." % s.rondasTotal)
 	var meus: Array = s.resumo.acoes.get(EU, [])
 	if meus.is_empty(): cx.add_child(_t("Não deste ordens nesta ronda.", 28))
 	for a in meus: cx.add_child(_t(("" if a.ok else "%s — " % a.texto) + str(a.resultado), 28, false, Estilo.TINTA if a.ok else Color("#9c1c1c")))
@@ -653,6 +658,7 @@ func _abrir_porto(p: String) -> void:
 	painel_porto = p
 	if est:
 		var extra := _fundo("res://arte/ecras/05-estaleiro.webp")
+		_ensinar("estaleiro", "Aqui melhoras o navio: canhões, casco, tripulação ou porão. Cada melhoria gasta uma das 2 ações.")
 		var volta := Estilo.botao("Porto", 40, 250)
 		volta.position = Vector2(24, 24)
 		volta.pressed.connect(func(): sala_porto = ""; _abrir_porto(p))
@@ -665,7 +671,10 @@ func _abrir_porto(p: String) -> void:
 		if lista.is_empty(): cx.add_child(_t("O navio já tem tudo no máximo.", 26))
 		for o in lista: cx.add_child(_linha_acao(o, p))
 		return
-	if dentro: _fundo_porto()
+	if dentro:
+		_fundo_porto()
+		if plano.acoes.is_empty(): _ensinar("porto", "Escolhe até 2 ações. O básico: compra barato aqui e vende caro noutro porto.")
+		else: _ensinar("navegar", "Quando acabares, toca em Mapa e depois na bússola Navegar. Todos os navios se movem ao mesmo tempo.")
 	var eu := _eu()
 	var procura := []
 	for m in porto.procura:
@@ -777,9 +786,77 @@ func _abrir_pausa() -> void:
 	if ocupado: return
 	var cx := _abrir_painel("Pausa", Rect2(336, 200, 1000, 0), true, true)
 	cx.add_child(_t("A partida fica guardada no início de cada ronda.", 28))
-	var b := Estilo.botao("Voltar ao menu", 34, 440)
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_CENTER
+	linha.add_theme_constant_override("separation", 20)
+	var br := Estilo.botao("Regras", 34, 290)
+	br.pressed.connect(_abrir_regras)
+	var bd := Estilo.botao("Rever dicas", 34, 290)
+	bd.pressed.connect(func():
+		dicas_vistas = []; _gravar_dicas(); _fechar_painel(); _aviso("As dicas voltam a aparecer."))
+	var b := Estilo.botao("Menu", 34, 290)
 	b.pressed.connect(func(): get_tree().change_scene_to_file("res://cenas/menu.tscn"))
-	cx.add_child(b)
+	linha.add_child(br); linha.add_child(bd); linha.add_child(b)
+	cx.add_child(linha)
+
+const REGRAS := [
+	["Objetivo", "Ter mais Pontos de Legado (PL) no fim das rondas."],
+	["Cada ronda", "1. Sai um acontecimento. 2. Os rivais podem propor acordos. 3. Escolhes o destino do navio e até 2 ações. 4. Todos navegam ao mesmo tempo. 5. Há combate se alguém atacar. 6. As ações acontecem e os preços mudam."],
+	["Comércio", "Cada porto vende uma mercadoria barata e compra outras mais caro. Vender muito no mesmo sítio baixa o preço."],
+	["Influência e entrepostos", "Influenciar um porto custa moedas e vale pontos a quem lidera. Com 1 de influência podes construir um entreposto, que vale 2 PL."],
+	["Contratos", "Entregar a mercadoria pedida no porto certo dá moedas e, às vezes, prestígio."],
+	["Combate", "Só atacas um navio que fique no mesmo porto. Cada um escolhe uma manobra em segredo e a combinação decide o resultado."],
+	["Intriga", "Tens uma missão secreta e cartas. Joga-se uma carta por ronda. Espiar custa 1 moeda e uma ação."],
+	["Acordos", "Um acordo registado por ronda: moedas e pacto de paz."]
+]
+
+func _abrir_regras() -> void:
+	var cx := _abrir_painel("Regras", Rect2(186, 30, 1300, 880), true, true)
+	for r in REGRAS:
+		cx.add_child(_t(r[0], 30, true))
+		cx.add_child(_t(r[1], 25))
+
+# ---------- dicas da primeira partida ----------
+const FICHEIRO_DICAS := "user://dicas.json"
+var dicas_vistas := []
+var balao: Control
+
+func _carregar_dicas() -> void:
+	if FileAccess.file_exists(FICHEIRO_DICAS):
+		var v = JSON.parse_string(FileAccess.get_file_as_string(FICHEIRO_DICAS))
+		if v is Array: dicas_vistas = v
+
+func _gravar_dicas() -> void:
+	var f := FileAccess.open(FICHEIRO_DICAS, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(dicas_vistas))
+
+# Mostra uma dica uma única vez, num balão em baixo à esquerda (junto à mascote do desenho).
+func _ensinar(id: String, texto: String) -> void:
+	if id in dicas_vistas: return
+	dicas_vistas.append(id)
+	_gravar_dicas()
+	if balao and is_instance_valid(balao): balao.queue_free()
+	balao = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#fffbe8"); sb.border_color = Color("#2f7d6b")
+	sb.set_border_width_all(6); sb.set_corner_radius_all(28); sb.set_content_margin_all(20)
+	sb.shadow_color = Color(0, 0, 0, 0.55); sb.shadow_size = 16
+	balao.add_theme_stylebox_override("panel", sb)
+	balao.position = Vector2(30, 470)
+	balao.custom_minimum_size = Vector2(700, 0)
+	balao.z_index = 40
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	var l := _t(texto, 26)
+	l.custom_minimum_size = Vector2(660, 0)
+	v.add_child(l)
+	var ok := Estilo.botao("Percebi", 34, 300)
+	ok.size_flags_horizontal = SIZE_SHRINK_END
+	var este := balao
+	ok.pressed.connect(func(): este.queue_free())
+	v.add_child(ok)
+	balao.add_child(v)
+	palco.add_child(balao)
 
 func _abrir_frota() -> void:
 	if ocupado: return
@@ -820,6 +897,7 @@ func _abrir_intriga() -> void:
 	if ocupado: return
 	var cx := _abrir_painel("Missão e intriga", Rect2(440, 20, 1210, 900), false, true)
 	_fundo("res://arte/ecras/04-taberna.webp")
+	_ensinar("taberna", "A missão secreta vale pontos no fim. Podes jogar uma carta por ronda e propor um acordo a um rival.")
 	var eu := _eu()
 	var m: Dictionary = D.MISSOES[eu.missao]
 	cx.add_child(_t("Missão secreta: " + m.nome, 30, true))
