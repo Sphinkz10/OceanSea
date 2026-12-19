@@ -327,25 +327,41 @@ func _proxima_proposta() -> void:
 		_iniciar_planeamento()
 		return
 	ocupado = true
-	var cx := _abrir_painel("Proposta de %s" % Mo.nome_j(s, a.de), Rect2(336, 170, 1000, 0), true, false)
-	if a.texto: cx.add_child(_t("“%s”" % a.texto, 30))
-	cx.add_child(_t("Oferece: %s" % _lado(a.dar), 30))
-	cx.add_child(_t("Pede: %s" % _lado(a.receber), 30))
-	if a.pacto: cx.add_child(_t("Inclui um pacto de não agressão nesta ronda.", 30))
-	var linha := HBoxContainer.new()
-	linha.alignment = BoxContainer.ALIGNMENT_CENTER
-	linha.add_theme_constant_override("separation", 24)
-	var sim := Estilo.botao("Aceitar", 38, 320)
-	var nao := Estilo.botao("Recusar", 38, 320)
-	sim.pressed.connect(func():
+	var cx := _abrir_painel("Proposta de %s" % Mo.nome_j(s, a.de), Rect2(386, 300, 900, 0), false, false)
+	var extra := _fundo("res://arte/ecras/07-diplomacia.webp")
+	if a.texto: cx.add_child(_t("“%s”" % a.texto, 26))
+	cx.add_child(_t("Oferece: %s" % _lado(a.dar), 30, true))
+	cx.add_child(_t("Pede: %s" % _lado(a.receber), 30, true))
+	if a.pacto: cx.add_child(_t("Inclui um pacto de não agressão nesta ronda.", 26))
+	# os três botões são os do desenho
+	var aceitar := func():
 		var e := Mo.responder_acordo(s, EU, a.id, true)
 		if e != "":
 			Mo.responder_acordo(s, EU, a.id, false); _aviso(e)
-		_atualizar(); _proxima_proposta())
-	nao.pressed.connect(func():
-		Mo.responder_acordo(s, EU, a.id, false); _proxima_proposta())
-	linha.add_child(nao); linha.add_child(sim)
-	cx.add_child(linha)
+		_atualizar(); _proxima_proposta()
+	var recusar := func():
+		Mo.responder_acordo(s, EU, a.id, false); _proxima_proposta()
+	_botao_desenho(extra, Rect2(160, 790, 420, 130), "Recusar", recusar)
+	_botao_desenho(extra, Rect2(600, 790, 470, 130), "Negociar", func(): _aviso("Contrapropostas: ainda não disponível."))
+	_botao_desenho(extra, Rect2(1090, 790, 420, 130), "Aceitar", aceitar)
+
+func _botao_desenho(pai: Control, zona: Rect2, nome: String, acao: Callable) -> void:
+	var b := Button.new()
+	b.text = nome
+	b.flat = true
+	b.focus_mode = FOCUS_NONE
+	b.position = zona.position; b.size = zona.size
+	b.add_theme_color_override("font_color", Color(0, 0, 0, 0))
+	b.add_theme_color_override("font_hover_color", Color(0, 0, 0, 0))
+	b.add_theme_color_override("font_pressed_color", Color(0, 0, 0, 0))
+	var vazio := StyleBoxEmpty.new()
+	var toque := StyleBoxFlat.new()
+	toque.bg_color = Color(1, 1, 1, 0.25); toque.set_corner_radius_all(40)
+	for e in ["normal", "hover", "focus"]: b.add_theme_stylebox_override(e, vazio)
+	b.add_theme_stylebox_override("pressed", toque)
+	b.pressed.connect(acao)
+	b.mouse_filter = MOUSE_FILTER_STOP
+	pai.add_child(b)
 
 func _lado(l: Dictionary) -> String:
 	var p := []
@@ -422,24 +438,55 @@ func _proximo_combate() -> void:
 		return
 	var atac: bool = c.atacante == EU
 	var rival: String = Mo.nome_j(s, c.defensor) if atac else ("um navio sem bandeira" if c.anonimo else Mo.nome_j(s, c.atacante))
-	var cx := _abrir_painel("Combate!", Rect2(286, 60, 1100, 0), true, false)
-	cx.add_child(_t(("Atacas %s." % rival) if atac else ("És atacado por %s." % rival), 32, true))
+	var cx := _abrir_painel(("Atacas %s" % rival) if atac else ("És atacado por %s" % rival), Rect2(136, 548, 1400, 0), false, false)
+	var extra := _fundo("res://arte/ecras/06-combate.webp")
 	var meu = Mo.navio(s, c.navioA if atac else c.navioD)
 	var outro = Mo.navio(s, c.navioD if atac else c.navioA)
-	cx.add_child(_t("Tu: casco %d, artilharia %d, tripulação %d  ·  Rival: casco %d, artilharia %d, tripulação %d" % [meu.casco, meu.artilharia, meu.tripulacao, outro.casco, outro.artilharia, outro.tripulacao], 26))
-	cx.add_child(_t("Escolhe a manobra em segredo:", 28))
-	var grelha := GridContainer.new()
-	grelha.columns = 2
-	grelha.add_theme_constant_override("h_separation", 16); grelha.add_theme_constant_override("v_separation", 14)
+	_placa_navio(extra, Vector2(226, 40), meu)
+	_placa_navio(extra, Vector2(1106, 40), outro)
+	cx.add_child(_t("Escolhe a manobra em segredo:", 26))
+	var grelha := HBoxContainer.new()
+	grelha.add_theme_constant_override("separation", 16)
 	for m in D.MANOBRAS:
 		var col := VBoxContainer.new()
-		var b := Estilo.botao(D.MANOBRAS[m].nome, 38, 500)
+		col.size_flags_horizontal = SIZE_EXPAND_FILL
+		var b := Estilo.botao(D.MANOBRAS[m].nome, 36, 320)
 		b.pressed.connect(func():
 			Mo.escolher_manobra(s, EU, c.id, m); _proximo_combate())
 		col.add_child(b)
-		col.add_child(_t(D.MANOBRAS[m].desc, 22))
+		var d := _t(D.MANOBRAS[m].desc, 20)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		d.custom_minimum_size = Vector2(320, 0)
+		col.add_child(d)
 		grelha.add_child(col)
 	cx.add_child(grelha)
+
+# Ilustração de referência por trás do painel aberto; devolve a camada para pôr números por cima.
+func _fundo(caminho: String) -> Control:
+	var fundo := TextureRect.new()
+	fundo.texture = load(caminho)
+	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fundo.size = REF
+	fundo.mouse_filter = MOUSE_FILTER_STOP
+	painel.add_child(fundo)
+	painel.move_child(fundo, 0)
+	var extra := Control.new()
+	extra.size = REF
+	extra.mouse_filter = MOUSE_FILTER_IGNORE
+	painel.add_child(extra)
+	painel.move_child(extra, 1)
+	return extra
+
+# Tapa a barra de vida do desenho com os valores reais do navio.
+func _placa_navio(extra: Control, pos: Vector2, n: Dictionary) -> void:
+	var cx := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#4a2816"); sb.border_color = Color("#c98a2b")
+	sb.set_border_width_all(4); sb.set_corner_radius_all(18); sb.set_content_margin_all(8)
+	cx.add_theme_stylebox_override("panel", sb)
+	cx.position = pos; cx.custom_minimum_size = Vector2(340, 84)
+	cx.add_child(Estilo.etiqueta("Casco %d/%d · Canhões %d\nTripulação %d" % [n.casco, n.cascoMax, n.artilharia, n.tripulacao], 30))
+	extra.add_child(cx)
 
 func _mostrar_resolucao() -> void:
 	var cx := _abrir_painel("Fim da ronda %d" % s.ronda, Rect2(236, 50, 1200, 800), true, false)
@@ -590,18 +637,7 @@ func _abrir_porto(p: String) -> void:
 	_info_porto(cx, p)
 
 func _fundo_porto() -> void:
-	var fundo := TextureRect.new()
-	fundo.texture = load("res://arte/ecras/porto-jogo.webp")
-	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fundo.size = REF
-	fundo.mouse_filter = MOUSE_FILTER_STOP
-	painel.add_child(fundo)
-	painel.move_child(fundo, 0)
-	var extra := Control.new()
-	extra.size = REF
-	extra.mouse_filter = MOUSE_FILTER_IGNORE
-	painel.add_child(extra)
-	painel.move_child(extra, 1)
+	var extra := _fundo("res://arte/ecras/porto-jogo.webp")
 	# barra do desenho: moedas que sobram depois das ações escolhidas, e porão
 	var c := 0; var cap := 0
 	for n in Mo.navios_de(s, EU):
