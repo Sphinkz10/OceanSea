@@ -71,7 +71,8 @@ npm test                     # 100 partidas de 2 a 12 jogadores + exemplo do man
 O jogo está a passar para Godot 4.8: primeiro em 2D com os ecrãs de referência, depois com o mundo 3D no mesmo projeto.
 
 - `godot/regras/` — regras, bots e simulador em GDScript. `dados.gd` é gerado a partir de `shared/dados.js` (`npm run godot:dados`), que continua a ser a fonte única dos valores das regras.
-- `godot/cenas/` — ecrãs. Hoje: menu principal (ecrã de referência 01-Menu) e um ecrã provisório de partida.
+- `godot/cenas/` — ecrãs. Hoje: menu principal (ecrã de referência 01-Menu) e a partida a solo sobre o mapa (ecrã de referência 02-Mapa): destino, ações no porto, cartas, combate e resultados.
+- `godot/testes/jogar_partida.gd` — joga uma partida inteira carregando nos botões reais e tira capturas (precisa de ecrã: `xvfb-run`).
 - `godot/arte/ecras/` — os 8 ecrãs de referência.
 - `godot/testes/testar.gd` — `npm run godot:test`: 40 partidas comparadas texto a texto com a versão JS, 100 partidas de invariantes e o exemplo do manual.
 - `npm run godot:web` — exporta para `public/godot/` (sem threads, para funcionar no Safari do iPhone). O servidor serve-a em `/godot/`.

@@ -16,6 +16,7 @@ func _init() -> void:
 	teste_igual_ao_js()
 	teste_invariantes()
 	teste_exemplo_manual()
+	teste_guardar()
 	print("Testes terminados em %d ms: %s" % [Time.get_ticks_msec() - t0, "TUDO OK" if falhas == 0 else "%d falhas" % falhas])
 	quit(1 if falhas else 0)
 
@@ -73,3 +74,32 @@ func teste_exemplo_manual() -> void:
 	Mo.submeter_ordens(s, "b", {}); Mo.fechar_planeamento(s); Mo.resolver(s)
 	verificar(s.jogadores[0].dinheiro == 18, "venda: dinheiro %d" % s.jogadores[0].dinheiro)
 	print("Exemplo do manual: comprar 3 açúcar a 2, vender a 4 = +6")
+
+# Guardar a meio e continuar tem de dar a mesma partida que jogar de seguida.
+func teste_guardar() -> void:
+	const B = preload("res://regras/bots.gd")
+	var finais := []
+	for guardar in [false, true]:
+		var jogadores := []
+		for i in 4: jogadores.append({"id": "b" + str(i), "nome": Sim.NOMES[i], "bot": true})
+		var s := Mo.criar_partida(jogadores, 77)
+		Mo.iniciar_ronda(s)
+		while s.fase != "terminado":
+			if guardar: s = Guardar._inteiros(JSON.parse_string(JSON.stringify(s)))
+			Mo.abrir_negociacao(s)
+			for k in 2:
+				for j in s.jogadores: B.negociar_bot(s, j.id)
+			Mo.abrir_planeamento(s)
+			if guardar: s = Guardar._inteiros(JSON.parse_string(JSON.stringify(s)))
+			for j in s.jogadores: Mo.submeter_ordens(s, j.id, B.jogar_planeamento_bot(s, j.id))
+			Mo.fechar_planeamento(s)
+			if Mo.precisa_combate(s):
+				Mo.abrir_combate(s)
+				for c in s.combates:
+					Mo.escolher_manobra(s, c.atacante, c.id, B.manobra_bot(s, c.atacante, c))
+					Mo.escolher_manobra(s, c.defensor, c.id, B.manobra_bot(s, c.defensor, c))
+			Mo.resolver(s)
+			Mo.fim_ronda(s)
+		finais.append(JSON.stringify(s.registo.map(func(e): return e.texto)))
+	verificar(finais[0] == finais[1], "guardar e continuar muda a partida")
+	print("Guardar e continuar: partida igual")

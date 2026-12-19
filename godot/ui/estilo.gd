@@ -76,3 +76,7 @@ static func botao(txt: String, tamanho := 40, largura := 420) -> Button:
 		sb.shadow_color = Color(0, 0, 0, 0.35); sb.shadow_size = 6; sb.shadow_offset = Vector2(0, 4)
 		b.add_theme_stylebox_override(estado, sb)
 	return b
+
+# As letras do jogo não têm setas nem vistos: troca-os por palavras antes de mostrar.
+static func limpo(txt: String) -> String:
+	return txt.replace(" → ", " para ").replace(" ↔ ", " – ").replace("→", "para").replace("↔", "–")
