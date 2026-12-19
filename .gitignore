@@ -1,3 +1,7 @@
 node_modules/
 dados/
 .DS_Store
+
+# Godot
+godot/.godot/
+*.uid

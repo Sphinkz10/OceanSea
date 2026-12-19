@@ -65,3 +65,15 @@ npm test                     # 100 partidas de 2 a 12 jogadores + exemplo do man
 - `shared/bots.js`: os bots
 - `server/servidor.js`: o servidor HTTP e WebSocket com as salas
 - `public/`: a TV (`tv.html`), o telemóvel (`index.html`) e a arte (WebP dos pacotes originais)
+
+## Versão Godot (em curso)
+
+O jogo está a passar para Godot 4.8: primeiro em 2D com os ecrãs de referência, depois com o mundo 3D no mesmo projeto.
+
+- `godot/regras/` — regras, bots e simulador em GDScript. `dados.gd` é gerado a partir de `shared/dados.js` (`npm run godot:dados`), que continua a ser a fonte única dos valores das regras.
+- `godot/cenas/` — ecrãs. Hoje: menu principal (ecrã de referência 01-Menu) e um ecrã provisório de partida.
+- `godot/arte/ecras/` — os 8 ecrãs de referência.
+- `godot/testes/testar.gd` — `npm run godot:test`: 40 partidas comparadas texto a texto com a versão JS, 100 partidas de invariantes e o exemplo do manual.
+- `npm run godot:web` — exporta para `public/godot/` (sem threads, para funcionar no Safari do iPhone). O servidor serve-a em `/godot/`.
+
+A versão web original (`/`) fica online como referência até a versão Godot a igualar.

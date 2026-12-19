@@ -13,7 +13,7 @@ import { COMPANHIAS, TEMPOS } from '../shared/dados.js';
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORTA = +process.env.PORT || 8080;
 const DADOS = process.env.DADOS_DIR || path.join(RAIZ, 'dados');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.json': 'application/json', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.wasm': 'application/wasm', '.pck': 'application/octet-stream' };
 
 const PERFIS_TEMPO = {
   normal: { acontecimento: 8, negociacao: TEMPOS.negociacao, planeamento: TEMPOS.planeamento, movimento: 6, combate: TEMPOS.combate, resolucao: 25 },
@@ -244,15 +244,26 @@ const servidor = http.createServer(async (req, res) => {
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';
   if (rel === '/tv' || rel === '/ecra') rel = '/tv.html';
+  if (rel === '/godot') { res.writeHead(302, { location: '/godot/' }); res.end(); return; }
+  if (rel === '/godot/') rel = '/godot/index.html';
   const base = rel.startsWith('/shared/') ? RAIZ : path.join(RAIZ, 'public');
   const ficheiro = path.normalize(path.join(base, rel));
   if (!ficheiro.startsWith(base)) { res.writeHead(403); res.end(); return; }
-  fs.stat(ficheiro, (err, st) => {
-    if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Não encontrado'); return; }
-    const ext = path.extname(ficheiro);
+  const ext = path.extname(ficheiro);
+  const enviar = (f, st, gz) => {
     const cache = ext === '.webp' || ext === '.png' || ext === '.jpg' ? 'public, max-age=604800' : 'no-cache';
-    res.writeHead(200, { 'content-type': TIPOS[ext] || 'application/octet-stream', 'cache-control': cache, 'content-length': st.size });
-    fs.createReadStream(ficheiro).pipe(res);
+    const cab = { 'content-type': TIPOS[ext] || 'application/octet-stream', 'cache-control': cache, 'content-length': st.size };
+    if (gz) cab['content-encoding'] = 'gzip';
+    res.writeHead(200, cab);
+    fs.createReadStream(f).pipe(res);
+  };
+  fs.stat(ficheiro, (err, st) => {
+    if (!err && st.isFile()) return enviar(ficheiro, st, false);
+    // ficheiros grandes do jogo Godot (.wasm, .pck) vão no repositório já comprimidos
+    fs.stat(ficheiro + '.gz', (err2, st2) => {
+      if (err2 || !st2.isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Não encontrado'); return; }
+      enviar(ficheiro + '.gz', st2, true);
+    });
   });
 });
 

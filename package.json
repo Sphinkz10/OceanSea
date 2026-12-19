@@ -7,8 +7,16 @@
   "scripts": {
     "start": "node server/servidor.js",
     "simular": "node sim/simular.js",
-    "test": "node --test test/motor.test.js"
+    "test": "node --test test/motor.test.js",
+    "godot:dados": "node tools/gerar-dados-godot.mjs && node tools/referencia-godot.mjs",
+    "godot:test": "godot --headless --path godot --script res://testes/testar.gd",
+    "godot:web": "godot --headless --path godot --export-release Web ../public/godot/index.html && gzip -9 -f public/godot/index.wasm"
   },
-  "engines": { "node": ">=20" },
-  "dependencies": { "ws": "^8.18.0", "qrcode": "^1.5.4" }
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0",
+    "qrcode": "^1.5.4"
+  }
 }
