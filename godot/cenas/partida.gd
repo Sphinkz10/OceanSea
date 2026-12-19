@@ -15,17 +15,22 @@ const ILHA := {
 	"TO": Vector2(1065, 345), "IC": Vector2(1420, 195), "IE": Vector2(1330, 650), "IP": Vector2(985, 810), "IN": Vector2(1612, 280),
 }
 const ANCORA := {
-	"SC": Vector2(590, 255), "BF": Vector2(175, 475), "SB": Vector2(600, 705), "PR": Vector2(885, 545),
-	"TO": Vector2(1160, 420), "IC": Vector2(1250, 300), "IE": Vector2(1165, 575), "IP": Vector2(835, 790), "IN": Vector2(1545, 365),
+	"SC": Vector2(905, 200), "BF": Vector2(500, 310), "SB": Vector2(600, 705), "PR": Vector2(885, 545),
+	"TO": Vector2(1160, 420), "IC": Vector2(1185, 195), "IE": Vector2(1165, 575), "IP": Vector2(835, 790), "IN": Vector2(1545, 365),
 }
 const ETIQUETA := {
-	"SC": Vector2(400, 232), "BF": Vector2(250, 345), "SB": Vector2(300, 545), "PR": Vector2(740, 300),
-	"TO": Vector2(1085, 298), "IC": Vector2(1375, 292), "IE": Vector2(1375, 775), "IP": Vector2(975, 736), "IN": Vector2(1530, 232),
+	"SC": Vector2(700, 150), "BF": Vector2(250, 345), "SB": Vector2(300, 545), "PR": Vector2(740, 300),
+	"TO": Vector2(1085, 298), "IC": Vector2(1400, 322), "IE": Vector2(1245, 805), "IP": Vector2(975, 736), "IN": Vector2(1525, 388),
 }
 const PESO := {"contrato": 0, "vender": 1, "influenciar": 2, "comprar": 3, "investir": 4}
 
 var s: Dictionary
 var palco: Control
+var raiz: Control
+var mundo: Control
+var hud := {}
+var botao_navegar: Button
+const DESVIO := Vector2(500, 200)
 var rotas: Control
 var camada_navios: Control
 var nos_navio := {}
@@ -50,85 +55,218 @@ func _ready() -> void:
 
 # ---------- construção ----------
 func _construir() -> void:
-	var fundo := TextureRect.new()
-	fundo.texture = load("res://arte/ecras/mapa-fundo.webp")
-	fundo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fundo.set_anchors_preset(PRESET_FULL_RECT)
-	add_child(fundo)
-	palco = Control.new()
-	palco.size = REF
-	add_child(palco)
+	var mar := ColorRect.new()
+	mar.color = Color("#0b2a5c")
+	mar.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(mar)
+	# raiz = ecrã deitado; num telemóvel ao alto roda 90 graus
+	raiz = Control.new()
+	add_child(raiz)
+	# mundo: mapa largo, com mar a toda a volta para encher qualquer formato de ecrã
+	mundo = Control.new()
+	mundo.size = REF + DESVIO * 2
+	raiz.add_child(mundo)
 	var arte := TextureRect.new()
-	arte.texture = load("res://arte/ecras/mapa-jogo.webp")
-	arte.size = REF
+	arte.texture = load("res://arte/ecras/mapa-mundo.webp")
+	arte.size = mundo.size
 	arte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	arte.mouse_filter = MOUSE_FILTER_STOP
 	arte.gui_input.connect(_toque_mapa)
-	palco.add_child(arte)
+	mundo.add_child(arte)
+	var mapa := Control.new()
+	mapa.position = DESVIO
+	mapa.size = REF
+	mapa.mouse_filter = MOUSE_FILTER_IGNORE
+	mundo.add_child(mapa)
 	rotas = Control.new()
 	rotas.size = REF
 	rotas.mouse_filter = MOUSE_FILTER_IGNORE
 	rotas.draw.connect(_desenhar_rotas)
-	palco.add_child(rotas)
-	for p in D.PORTOS:
-		var e := Estilo.etiqueta(D.PORTOS[p].nome, 40)
-		e.mouse_filter = MOUSE_FILTER_IGNORE
-		e.size = Vector2(420, 54)
-		e.position = ETIQUETA[p] - Vector2(210, 27)
-		palco.add_child(e)
-		lbl["porto_" + p] = e
+	mapa.add_child(rotas)
+	for p in D.PORTOS: mapa.add_child(_placa_porto(p))
 	camada_navios = Control.new()
 	camada_navios.size = REF
 	camada_navios.mouse_filter = MOUSE_FILTER_IGNORE
-	palco.add_child(camada_navios)
-	# barra de recursos (números por cima da barra do desenho)
-	lbl.moedas = _num(Vector2(262, 55), 38)
-	var estrela := TextureRect.new()
-	estrela.texture = load("res://arte/icones/icone_estrela.webp")
-	estrela.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	estrela.size = Vector2(52, 52); estrela.position = Vector2(362, 29); estrela.mouse_filter = MOUSE_FILTER_IGNORE
-	palco.add_child(estrela)
-	lbl.pl = _num(Vector2(418, 55), 38)
-	lbl.carga = _num(Vector2(570, 55), 38)
-	lbl.ronda = Estilo.etiqueta("", 36)
-	lbl.ronda.size = Vector2(110, 44); lbl.ronda.position = Vector2(1523, 25); lbl.ronda.mouse_filter = MOUSE_FILTER_IGNORE
-	palco.add_child(lbl.ronda)
-	# botões do desenho
-	_zona(Vector2(95, 85), 85, _abrir_pausa)
-	_zona(Vector2(152, 875), 54, _abrir_intriga)
-	_zona(Vector2(262, 875), 54, _abrir_frota)
-	_zona(Vector2(377, 875), 54, _abrir_arquipelago)
-	_zona(Vector2(1545, 810), 100, _navegar)
-	# ordens escolhidas e dica
+	mapa.add_child(camada_navios)
+	# interface presa aos cantos do ecrã
+	_construir_hud()
+	# palco dos painéis e ecrãs ilustrados (16:9 ao centro)
+	palco = Control.new()
+	palco.size = REF
+	palco.mouse_filter = MOUSE_FILTER_IGNORE
+	raiz.add_child(palco)
+
+func _placa_porto(p: String) -> Control:
+	var caixa := CenterContainer.new()
+	caixa.size = Vector2(460, 64)
+	caixa.position = ETIQUETA[p] - Vector2(230, 32)
+	caixa.mouse_filter = MOUSE_FILTER_IGNORE
+	var placa := PanelContainer.new()
+	placa.mouse_filter = MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.1, 0.2, 0.82)
+	sb.border_color = Color(1, 0.95, 0.8, 0.55)
+	sb.set_border_width_all(3); sb.set_corner_radius_all(30)
+	sb.content_margin_left = 10; sb.content_margin_right = 20; sb.content_margin_top = 4; sb.content_margin_bottom = 4
+	placa.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	var ic := TextureRect.new()
+	ic.texture = load("res://arte/icones/%s.webp" % D.MERCADORIAS[D.PORTOS[p].produz].icone)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(46, 46)
+	ic.mouse_filter = MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	var e := Estilo.etiqueta(D.PORTOS[p].nome, 32)
+	e.mouse_filter = MOUSE_FILTER_IGNORE
+	h.add_child(e)
+	placa.add_child(h)
+	caixa.add_child(placa)
+	lbl["porto_" + p] = e
+	lbl["placa_" + p] = sb
+	return caixa
+
+func _caixa_hud(tam: Vector2) -> Control:
+	var c := Control.new()
+	c.size = tam
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	raiz.add_child(c)
+	return c
+
+func _madeira(raio: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#4a2816"); sb.border_color = Color("#d9a441")
+	sb.set_border_width_all(5); sb.set_corner_radius_all(raio)
+	sb.shadow_color = Color(0, 0, 0, 0.5); sb.shadow_size = 8
+	return sb
+
+func _icone(nome: String, lado: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = load("res://arte/icones/%s.webp" % nome)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(lado, lado)
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	return t
+
+# Botão redondo com ícone e legenda por baixo.
+func _botao_redondo(pai: Control, pos: Vector2, lado: float, icone: String, legenda: String, acao: Callable) -> Button:
+	var b := Button.new()
+	b.focus_mode = FOCUS_NONE
+	b.position = pos; b.size = Vector2(lado, lado)
+	var n := _madeira(int(lado / 2))
+	var pr := _madeira(int(lado / 2)); pr.bg_color = Color("#6b3a1e")
+	for e in ["normal", "hover", "focus", "disabled"]: b.add_theme_stylebox_override(e, n)
+	b.add_theme_stylebox_override("pressed", pr)
+	var ic := _icone(icone, lado * 0.62)
+	ic.size = Vector2(lado, lado) * 0.62
+	ic.position = Vector2(lado, lado) * 0.19
+	b.add_child(ic)
+	b.pressed.connect(acao)
+	pai.add_child(b)
+	if legenda != "":
+		var l := Estilo.etiqueta(legenda, 28)
+		l.size = Vector2(lado + 60, 36); l.position = pos + Vector2(-30, lado + 2)
+		l.mouse_filter = MOUSE_FILTER_IGNORE
+		pai.add_child(l)
+	return b
+
+func _construir_hud() -> void:
+	# canto superior esquerdo: retrato (pausa) e recursos
+	hud.tl = _caixa_hud(Vector2(560, 130))
+	var barra := PanelContainer.new()
+	barra.add_theme_stylebox_override("panel", _madeira(40))
+	barra.position = Vector2(86, 22); barra.custom_minimum_size = Vector2(0, 84)
+	barra.mouse_filter = MOUSE_FILTER_IGNORE
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	var folga := Control.new(); folga.custom_minimum_size = Vector2(48, 0); h.add_child(folga)
+	h.add_child(_icone("icone_moeda", 52))
+	lbl.moedas = Estilo.etiqueta("", 40); h.add_child(lbl.moedas)
+	h.add_child(_icone("icone_estrela", 52))
+	lbl.pl = Estilo.etiqueta("", 40); h.add_child(lbl.pl)
+	h.add_child(_icone("icone_carga", 52))
+	lbl.carga = Estilo.etiqueta("", 40); h.add_child(lbl.carga)
+	var folga2 := Control.new(); folga2.custom_minimum_size = Vector2(14, 0); h.add_child(folga2)
+	barra.add_child(h)
+	hud.tl.add_child(barra)
+	var retrato := _botao_redondo(hud.tl, Vector2(0, 0), 128, "icone_opcoes", "", _abrir_pausa)
+	var comp := ""
+	for c in D.COMPANHIAS:
+		if c.id == _eu().companhia: comp = c.retrato
+	var cam := "res://arte/retratos/%s.webp" % comp
+	if ResourceLoader.exists(cam): retrato.get_child(0).texture = load(cam)
+	# canto superior direito: ronda e menu
+	hud.tr = _caixa_hud(Vector2(360, 110))
+	var pr := PanelContainer.new()
+	pr.add_theme_stylebox_override("panel", _madeira(40))
+	pr.position = Vector2(0, 14); pr.custom_minimum_size = Vector2(238, 84)
+	pr.mouse_filter = MOUSE_FILTER_IGNORE
+	lbl.ronda = Estilo.etiqueta("", 38)
+	pr.add_child(lbl.ronda)
+	hud.tr.add_child(pr)
+	_botao_redondo(hud.tr, Vector2(254, 6), 100, "icone_opcoes", "", _abrir_pausa)
+	# canto inferior esquerdo: três botões com legenda
+	hud.bl = _caixa_hud(Vector2(470, 160))
+	_botao_redondo(hud.bl, Vector2(16, 0), 116, "icone_carta", "Missão", _abrir_intriga)
+	_botao_redondo(hud.bl, Vector2(170, 0), 116, "icone_vela", "Frota", _abrir_frota)
+	_botao_redondo(hud.bl, Vector2(324, 0), 116, "icone_trofeu", "Rivais", _abrir_arquipelago)
+	# canto inferior direito: Navegar
+	hud.br = _caixa_hud(Vector2(250, 250))
+	botao_navegar = _botao_redondo(hud.br, Vector2(30, 0), 190, "icone_bussola", "", _navegar)
+	var ln := Estilo.botao("Navegar", 36, 230)
+	ln.custom_minimum_size = Vector2(230, 76)
+	ln.position = Vector2(10, 164)
+	ln.pressed.connect(_navegar)
+	hud.br.add_child(ln)
+	# centro em baixo: ordens escolhidas
+	hud.bc = _caixa_hud(Vector2(760, 76))
 	fichas = HBoxContainer.new()
 	fichas.alignment = BoxContainer.ALIGNMENT_CENTER
 	fichas.add_theme_constant_override("separation", 12)
-	fichas.size = Vector2(860, 70); fichas.position = Vector2(470, 814)
-	palco.add_child(fichas)
-	dica = Estilo.etiqueta("", 36)
-	dica.size = Vector2(860, 48); dica.position = Vector2(470, 890); dica.mouse_filter = MOUSE_FILTER_IGNORE
-	palco.add_child(dica)
-
-func _num(pos: Vector2, tam: int) -> Label:
-	var l := Estilo.etiqueta("", tam)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	l.size = Vector2(120, 44); l.position = pos - Vector2(0, 24); l.mouse_filter = MOUSE_FILTER_IGNORE
-	palco.add_child(l)
-	return l
-
-func _zona(centro: Vector2, raio: float, acao: Callable) -> void:
-	var b := Button.new()
-	b.flat = true
-	b.focus_mode = FOCUS_NONE
-	b.size = Vector2(raio * 2, raio * 2); b.position = centro - Vector2(raio, raio)
-	var vazio := StyleBoxEmpty.new()
-	for e in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(e, vazio)
-	b.pressed.connect(acao)
-	palco.add_child(b)
+	fichas.size = Vector2(760, 70); fichas.position = Vector2(0, 0)
+	hud.bc.add_child(fichas)
+	# centro em cima: o que fazer a seguir
+	hud.tc = _caixa_hud(Vector2(640, 110))
+	var fd := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.08, 0.16, 0.82); sb.border_color = Color("#ffd84a")
+	sb.set_border_width_all(3); sb.set_corner_radius_all(26); sb.set_content_margin_all(10)
+	fd.add_theme_stylebox_override("panel", sb)
+	fd.position = Vector2(0, 14); fd.custom_minimum_size = Vector2(640, 84)
+	fd.mouse_filter = MOUSE_FILTER_IGNORE
+	dica = Estilo.etiqueta("", 30)
+	dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dica.custom_minimum_size = Vector2(610, 0)
+	fd.add_child(dica)
+	hud.tc.add_child(fd)
+	lbl.fundo_dica = fd
 
 func _ajustar() -> void:
-	Estilo.ajustar(palco, get_viewport_rect().size, REF)
+	var ecra := get_viewport_rect().size
+	var alto: bool = ecra.y > ecra.x * 1.05
+	var l := Vector2(ecra.y, ecra.x) if alto else ecra
+	raiz.size = l
+	raiz.rotation = PI / 2 if alto else 0.0
+	raiz.position = Vector2(ecra.x, 0) if alto else Vector2.ZERO
+	var e := minf(l.x / REF.x, l.y / REF.y)
+	var centro := (l - REF * e) / 2
+	palco.scale = Vector2(e, e); palco.position = centro
+	mundo.scale = Vector2(e, e); mundo.position = centro - DESVIO * e
+	# os cantos seguem o ecrã real, com uma margem para cantos redondos e entalhes
+	var m := 14.0 * e + minf(l.x * 0.012, 24.0)
+	for k in hud: hud[k].scale = Vector2(e, e)
+	hud.tl.position = Vector2(m, m * 0.6)
+	hud.tr.position = Vector2(l.x - m - hud.tr.size.x * e, m * 0.6)
+	hud.bl.position = Vector2(m, l.y - m * 0.6 - hud.bl.size.y * e)
+	hud.br.position = Vector2(l.x - m - hud.br.size.x * e, l.y - m * 0.6 - hud.br.size.y * e)
+	var esq: float = hud.bl.position.x + hud.bl.size.x * e
+	hud.bc.position = Vector2((esq + hud.br.position.x - hud.bc.size.x * e) / 2, l.y - m * 0.6 - hud.bc.size.y * e)
+	esq = hud.tl.position.x + hud.tl.size.x * e
+	hud.tc.position = Vector2((esq + hud.tr.position.x - hud.tc.size.x * e) / 2, m * 0.6)
 
 # ---------- estado visível ----------
 func _eu() -> Dictionary: return Mo.jog(s, EU)
@@ -142,11 +280,18 @@ func _atualizar() -> void:
 	for n in Mo.navios_de(s, EU):
 		c += Mo.soma_carga(n.carga); cap += n.capacidade
 	lbl.carga.text = "%d/%d" % [c, cap]
-	lbl.ronda.text = "%d/%d" % [s.ronda, s.rondasTotal]
+	lbl.ronda.text = "Ronda %d/%d" % [s.ronda, s.rondasTotal]
 	var lid := Mo.lideres(s)
 	for p in D.PORTOS:
 		var l: Label = lbl["porto_" + p]
 		l.add_theme_color_override("font_color", Estilo.OURO if lid[p] == EU else Estilo.CREME)
+		var chega := false
+		var nv = Mo.navio(s, sel) if sel != "" else null
+		if s.fase == "planeamento" and nv and not nv.incapacitado: chega = p == nv.porto or p in Mo.vizinhos()[nv.porto]
+		var sbp: StyleBoxFlat = lbl["placa_" + p]
+		sbp.border_color = Color("#ffd84a") if chega else Color(1, 0.95, 0.8, 0.45)
+		sbp.set_border_width_all(6 if chega else 3)
+		sbp.bg_color = Color(0.16, 0.1, 0.02, 0.92) if chega else Color(0.05, 0.1, 0.2, 0.82)
 	_colocar_navios(false)
 	_atualizar_fichas()
 	rotas.queue_redraw()
@@ -196,6 +341,9 @@ func _colocar_navios(animar: bool) -> void:
 			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			t.size = Vector2(176, 176); t.position = Vector2(-28, -24); t.mouse_filter = MOUSE_FILTER_IGNORE
 			no.add_child(t)
+			var dono := Estilo.etiqueta("Tu" if n.dono == EU else Mo.nome_j(s, n.dono), 24, Color("#ffe27a") if n.dono == EU else Estilo.CREME)
+			dono.size = Vector2(140, 30); dono.position = Vector2(-10, 108); dono.mouse_filter = MOUSE_FILTER_IGNORE
+			no.add_child(dono)
 			camada_navios.add_child(no)
 			nos_navio[n.id] = no
 			no.position = pos[n.id] - Vector2(60, 70)
@@ -247,7 +395,7 @@ func _pontilhado(a: Vector2, b: Vector2, cor: Color, raio: float) -> void:
 func _toque_mapa(ev: InputEvent) -> void:
 	if not (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT): return
 	if ocupado: return
-	var p: Vector2 = ev.position
+	var p: Vector2 = ev.position - DESVIO
 	var pos := _pos_navios()
 	for id in pos:
 		if p.distance_to(pos[id]) < 55:
@@ -289,7 +437,7 @@ func _entrar_fase() -> void:
 
 func _mostrar_acontecimento() -> void:
 	ocupado = true
-	dica.text = ""
+	_pos_dica("")
 	var cx := _abrir_painel("Ronda %d de %d" % [s.ronda, s.rondasTotal], Rect2(336, 170, 1000, 0), true, false)
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 24)
@@ -330,7 +478,7 @@ func _proxima_proposta() -> void:
 		return
 	ocupado = true
 	var cx := _abrir_painel("Proposta de %s" % Mo.nome_j(s, a.de), Rect2(386, 300, 900, 0), false, false)
-	var extra := _fundo("res://arte/ecras/07-diplomacia.webp")
+	var extra := _fundo("res://arte/ecras/07-diplomacia.webp", false)
 	_ensinar("acordo", "Um rival propõe um acordo. Com um pacto de paz não se podem atacar nesta ronda.")
 	if a.texto: cx.add_child(_t("“%s”" % a.texto, 26))
 	cx.add_child(_t("Oferece: %s" % _lado(a.dar), 30, true))
@@ -424,18 +572,18 @@ func _iniciar_planeamento() -> void:
 		if not n.incapacitado and sel == "": sel = n.id
 	_atualizar()
 	_dica_planeamento()
-	_ensinar("mapa", "Este é o teu navio. Toca num porto com anel dourado: ficas onde estás ou vais para um porto vizinho.")
+	_ensinar("mapa", "Este é o teu navio. Toca num porto com moldura dourada: ficas onde estás ou vais para um porto vizinho.", Vector2(486, 600))
 
 func _dica_planeamento() -> void:
 	if s.fase != "planeamento": return
 	if sel == "":
-		dica.text = "Navio a recuperar: toca em Navegar."
+		_pos_dica("Navio a recuperar: toca em Navegar.")
 	elif plano.acoes.is_empty() and plano.movimentos.is_empty():
-		dica.text = "Toca num porto com anel para ir para lá."
+		_pos_dica("Toca num porto com moldura dourada.")
 	elif plano.acoes.size() < 2:
-		dica.text = "Escolhe até 2 ações e toca em Navegar."
+		_pos_dica("Escolhe até 2 ações e toca em Navegar.")
 	else:
-		dica.text = "Ordens prontas. Toca em Navegar."
+		_pos_dica("Ordens prontas. Toca em Navegar.")
 
 func _atualizar_fichas() -> void:
 	for c in fichas.get_children(): c.queue_free()
@@ -452,7 +600,7 @@ func _navegar() -> void:
 	if ocupado or s.fase != "planeamento": return
 	ocupado = true
 	_fechar_painel()
-	dica.text = ""
+	_pos_dica("")
 	var acoes: Array = Mo.ordenar(plano.acoes, func(a, b): return PESO.get(a.tipo, 5) - PESO.get(b.tipo, 5))
 	for j in s.jogadores:
 		if j.bot: Mo.submeter_ordens(s, j.id, B.jogar_planeamento_bot(s, j.id))
@@ -509,19 +657,48 @@ func _proximo_combate() -> void:
 	cx.add_child(grelha)
 
 # Ilustração de referência por trás do painel aberto; devolve a camada para pôr números por cima.
-func _fundo(caminho: String) -> Control:
-	var fundo := TextureRect.new()
-	fundo.texture = load(caminho)
-	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	fundo.size = REF
-	fundo.mouse_filter = MOUSE_FILTER_STOP
-	painel.add_child(fundo)
-	painel.move_child(fundo, 0)
+func _pos_dica(txt: String) -> void:
+	dica.text = txt
+	lbl.fundo_dica.visible = txt != ""
+
+# Espaço livre (em unidades do palco) entre o palco 16:9 e as margens do ecrã.
+func _folga() -> Vector2:
+	var e: float = maxf(palco.scale.x, 0.001)
+	return (raiz.size / e - REF) / 2
+
+# Ilustração de referência por trás do painel aberto, a encher o ecrã inteiro (presa ao canto
+# superior esquerdo). Devolve a camada, alinhada com o desenho, para pôr números por cima.
+func _fundo(caminho: String, cobrir := true) -> Control:
+	for k in hud: hud[k].visible = false
+	var fg := _folga()
+	var total := REF + fg * 2
+	var k := maxf(total.x / REF.x, total.y / REF.y)
+	var tex: Texture2D = load(caminho)
+	var tras := TextureRect.new()
+	tras.texture = tex
+	tras.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tras.size = REF; tras.scale = Vector2(k, k); tras.position = -fg
+	tras.mouse_filter = MOUSE_FILTER_STOP
+	painel.add_child(tras)
+	painel.move_child(tras, 0)
 	var extra := Control.new()
 	extra.size = REF
 	extra.mouse_filter = MOUSE_FILTER_IGNORE
 	painel.add_child(extra)
 	painel.move_child(extra, 1)
+	if cobrir:
+		extra.scale = Vector2(k, k); extra.position = -fg
+	else:
+		# o desenho inteiro ao centro, com uma cópia escurecida a encher as margens
+		tras.modulate = Color(0.32, 0.32, 0.38)
+		tras.position = (REF - REF * k) / 2
+		var fundo := TextureRect.new()
+		fundo.texture = tex
+		fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fundo.size = REF
+		fundo.mouse_filter = MOUSE_FILTER_IGNORE
+		painel.add_child(fundo)
+		painel.move_child(fundo, 1)
 	return extra
 
 # Tapa a barra de vida do desenho com os valores reais do navio.
@@ -558,7 +735,7 @@ func _mostrar_resolucao() -> void:
 
 func _mostrar_final() -> void:
 	ocupado = true
-	dica.text = ""
+	_pos_dica("")
 	var cx := _abrir_painel("Fim da partida", Rect2(236, 50, 1200, 800), true, false)
 	for l in s.resultado:
 		var p: Dictionary = l.pontos
@@ -654,7 +831,8 @@ func _abrir_porto(p: String) -> void:
 	var dentro: bool = s.fase == "planeamento" and nv != null and plano.movimentos.get(nv.id, nv.porto) == p
 	if not dentro: sala_porto = ""
 	var est: bool = sala_porto == "estaleiro"
-	var cx := _abrir_painel(nv.nome if est else porto.nome, Rect2(960, 236, 690, 690) if est else (Rect2(750, 20, 900, 900) if dentro else (Rect2(24, 96, 930, 722) if esquerda else Rect2(718, 90, 930, 624))), false, not est)
+	var fx: float = _folga().x
+	var cx := _abrir_painel(nv.nome if est else porto.nome, Rect2(960 + fx, 300, 690, 626) if est else (Rect2(750 + fx, 20, 900, 900) if dentro else (Rect2(24, 140, 930, 620) if esquerda else Rect2(718, 124, 930, 556))), false, not est)
 	painel_porto = p
 	if est:
 		var extra := _fundo("res://arte/ecras/05-estaleiro.webp")
@@ -831,7 +1009,7 @@ func _gravar_dicas() -> void:
 	if f: f.store_string(JSON.stringify(dicas_vistas))
 
 # Mostra uma dica uma única vez, num balão em baixo à esquerda (junto à mascote do desenho).
-func _ensinar(id: String, texto: String) -> void:
+func _ensinar(id: String, texto: String, pos := Vector2(30, 290)) -> void:
 	if id in dicas_vistas: return
 	dicas_vistas.append(id)
 	_gravar_dicas()
@@ -842,7 +1020,7 @@ func _ensinar(id: String, texto: String) -> void:
 	sb.set_border_width_all(6); sb.set_corner_radius_all(28); sb.set_content_margin_all(20)
 	sb.shadow_color = Color(0, 0, 0, 0.55); sb.shadow_size = 16
 	balao.add_theme_stylebox_override("panel", sb)
-	balao.position = Vector2(30, 470)
+	balao.position = pos
 	balao.custom_minimum_size = Vector2(700, 0)
 	balao.z_index = 40
 	var v := VBoxContainer.new()
@@ -860,7 +1038,7 @@ func _ensinar(id: String, texto: String) -> void:
 
 func _abrir_frota() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("A tua frota", Rect2(24, 96, 930, 722), false, true)
+	var cx := _abrir_painel("A tua frota", Rect2(24, 140, 930, 620), false, true)
 	var eu := _eu()
 	for n in Mo.navios_de(s, EU):
 		cx.add_child(_t("%s em %s%s" % [n.nome, Mo.nome_p(n.porto), " (a recuperar)" if n.incapacitado else ""], 30, true))
@@ -878,7 +1056,7 @@ func _abrir_frota() -> void:
 
 func _abrir_arquipelago() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("Arquipélago", Rect2(24, 96, 930, 722), false, true)
+	var cx := _abrir_painel("Arquipélago", Rect2(24, 140, 930, 620), false, true)
 	cx.add_child(_t("Contratos públicos", 30, true))
 	for id in s.contratosVisiveis:
 		var c = Mo.contrato_def(id)
@@ -895,7 +1073,7 @@ func _abrir_arquipelago() -> void:
 
 func _abrir_intriga() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("Missão e intriga", Rect2(440, 20, 1210, 900), false, true)
+	var cx := _abrir_painel("Missão e intriga", Rect2(440 + _folga().x, 20, 1210, 900), false, true)
 	_fundo("res://arte/ecras/04-taberna.webp")
 	_ensinar("taberna", "A missão secreta vale pontos no fim. Podes jogar uma carta por ronda e propor um acordo a um rival.")
 	var eu := _eu()
@@ -1019,6 +1197,7 @@ func _abrir_painel(titulo: String, zona: Rect2, modal: bool, fechar: bool) -> VB
 	return caixa
 
 func _fechar_painel() -> void:
+	for k in hud: hud[k].visible = true
 	if painel and is_instance_valid(painel): painel.queue_free()
 	painel = null
 	painel_porto = ""
