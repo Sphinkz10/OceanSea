@@ -160,3 +160,7 @@ export const MODOS = {
 export const modoPara = (n) => n <= 2 ? 'duelo' : n <= 6 ? 'rivais' : 'conselho';
 
 export const TEMPOS = { negociacao: 180, planeamento: 90, combate: 30 };
+
+// Afinação do equilíbrio. Os valores por omissão são os do manual V2.1.
+export const EQUILIBRIO = { moedasPorPL: 10, influenciaProgressiva: 0, sombrasComCarta: false, diplomataPortos: 3, sombrasPortos: 3, rotasContratos: 2, corsarioVitorias: 2, senhorPortos: 2 };
+if (typeof process !== 'undefined' && process.env && process.env.EQ) Object.assign(EQUILIBRIO, JSON.parse(process.env.EQ));

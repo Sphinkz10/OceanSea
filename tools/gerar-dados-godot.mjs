@@ -20,7 +20,7 @@ function gd(v, ind = '') {
   return '{\n' + ent.map(([k, x]) => `${prox}${JSON.stringify(k)}: ${gd(x, prox)}`).join(',\n') + '\n' + ind + '}';
 }
 
-const nomes = ['MERCADORIAS', 'PORTOS', 'ROTAS', 'MERCADO', 'INICIO', 'CUSTOS', 'LIMITES', 'ACOES', 'MANOBRAS', 'CARTAS', 'DESCOBERTAS', 'CONTRATOS', 'ACONTECIMENTOS', 'MISSOES', 'COMPANHIAS', 'MODOS', 'TEMPOS'];
+const nomes = ['MERCADORIAS', 'PORTOS', 'ROTAS', 'MERCADO', 'INICIO', 'CUSTOS', 'LIMITES', 'ACOES', 'MANOBRAS', 'CARTAS', 'DESCOBERTAS', 'CONTRATOS', 'ACONTECIMENTOS', 'MISSOES', 'COMPANHIAS', 'MODOS', 'TEMPOS', 'EQUILIBRIO'];
 let out = '# GERADO por tools/gerar-dados-godot.mjs a partir de shared/dados.js. Não editar à mão.\n';
 out += 'class_name Dados\nextends RefCounted\n\n';
 for (const n of nomes) out += `const ${n} = ${gd(D[n])}\n\n`;

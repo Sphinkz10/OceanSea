@@ -1,8 +1,11 @@
 // Bots heurísticos para testes e simulação. Não fazem batota: usam só a vista do próprio jogador
 // (mais a posição pública dos navios), tal como um jogador humano.
 import { MERCADORIAS, PORTOS, DESCOBERTAS, CONTRATOS, CUSTOS, LIMITES } from './dados.js';
+import { rotaId, EQUILIBRIO } from './dados.js';
 import { VIZINHOS, distancias, precoVenda, procuraRestante, jog, naviosDe, navio, lideres, jogarCarta, proporAcordo, responderAcordo } from './motor.js';
 
+const BOT = { comercio: 2, reserva: 8, multa: 6 };
+if (typeof process !== 'undefined' && process.env && process.env.BOT) Object.assign(BOT, JSON.parse(process.env.BOT));
 const somaCarga = (c) => Object.values(c).reduce((a, b) => a + b, 0);
 
 function rand(bot) { bot.r = (bot.r * 1103515245 + 12345) & 0x7fffffff; return bot.r / 0x7fffffff; }
@@ -35,6 +38,7 @@ function candidatos(s, j, n, dest, bot, cash) {
     if (k.porto === dest && tem >= k.qtd) {
       let v = k.moedas + k.prestigio * vpl + (j.stats.contratos < 4 ? vpl : 0);
       if (j.missao === 'rotas' || j.missao === 'sombras') v += 4;
+      if (j.missao === 'sombras' && !j.stats.contratosPortos.includes(dest)) v += 5;
       c.push({ v, a: { tipo: 'contrato', navio: n.id, contrato: id }, ganho: k.moedas });
     }
   }
@@ -57,7 +61,7 @@ function candidatos(s, j, n, dest, bot, cash) {
     const q = Math.min(3, livre, Math.floor(cash / preco), s.mercado[dest].stock);
     const margem = melhorDestino(s, dest, prod) - preco;
     const contratoAlvo = s.contratosVisiveis.map((id) => CONTRATOS.find((x) => x.id === id)).find((k) => k.mercadoria === prod);
-    let v = q * margem;
+    let v = q * margem * (fim >= 2 ? BOT.comercio : 1);
     if (contratoAlvo && q >= Math.min(3, contratoAlvo.qtd)) v = Math.max(v, (contratoAlvo.moedas - contratoAlvo.qtd * preco) * 0.8 + vpl * 0.6);
     if (q > 0 && v > 0) c.push({ v, a: { tipo: 'comprar', navio: n.id, merc: prod, qtd: q }, custo: q * preco });
   }
@@ -66,13 +70,14 @@ function candidatos(s, j, n, dest, bot, cash) {
     const lid = lideres(s)[dest];
     const max = Math.max(...s.jogadores.map((x) => x.influencia[dest]));
     const prog = s.ronda / s.rondasTotal;
-    let v = -CUSTOS.influenciar;
+    const custoInf = CUSTOS.influenciar + EQUILIBRIO.influenciaProgressiva * j.influencia[dest];
+    let v = -custoInf;
     if (j.influencia[dest] === 0) v += 2 + (j.entrepostos.length < 2 && cash >= 8 ? 4 : 0);
     if (lid !== j.id && j.influencia[dest] + 1 > max - (lid ? 0 : 1)) v += vpl * (0.3 + 0.7 * prog);
     if (j.missao === 'diplomata' && j.influencia[dest] === 0) v += 6;
     if (j.missao === 'senhor') v += 3;
     if (lid === j.id && max - Math.max(...s.jogadores.filter((x) => x.id !== j.id).map((x) => x.influencia[dest])) >= 1) v -= 3;
-    if (v > 0) c.push({ v, a: { tipo: 'influenciar', navio: n.id }, custo: CUSTOS.influenciar });
+    if (v > 0) c.push({ v, a: { tipo: 'influenciar', navio: n.id }, custo: custoInf });
   }
   // investir
   if (j.entrepostos.length < LIMITES.entrepostos && !j.entrepostos.includes(dest)) {
@@ -105,6 +110,8 @@ function candidatos(s, j, n, dest, bot, cash) {
     if (!j.stats.primeiraVitoria) v += vpl * 0.4 * bot.agressivo;
     if (v > 1.5) c.push({ v, a: { tipo: 'atacar', navio: n.id, alvoNavio: alvo.id } });
   }
+  // fundo de maneio: enquanto houver partida pela frente, não gastar o dinheiro que serve para comerciar
+  if (fim >= 2) for (const x of c) if (x.custo && x.a.tipo !== 'comprar' && x.a.tipo !== 'investir' && cash - x.custo < BOT.reserva) x.v -= BOT.multa;
   return c;
 }
 
@@ -114,6 +121,20 @@ function valorDestino(s, j, n, dest, bot) {
   let v = (cands[0]?.v || 0) + (cands[1]?.v || 0) * 0.5;
   // potencial seguinte: carga que leva e que se vende perto
   for (const [m, q] of Object.entries(n.carga)) if (!PORTOS[dest].procura.includes(m)) v += q * melhorDestino(s, dest, m, 1) * 0.25;
+  // contratos: aproximar-se do porto de entrega com a carga certa, ou do porto que a produz
+  const dAqui = distancias(n.porto); const dLa = distancias(dest); const vpl = valorPL(s);
+  for (const id of s.contratosVisiveis) {
+    const k = CONTRATOS.find((x) => x.id === id);
+    const premio = k.moedas + k.prestigio * vpl + (j.stats.contratos < 4 ? vpl : 0);
+    const restam = s.rondasTotal - s.ronda;
+    if ((n.carga[k.mercadoria] || 0) >= k.qtd) {
+      if (dLa[k.porto] < dAqui[k.porto] && dLa[k.porto] <= restam) v += premio * 0.55;
+    } else if (n.capacidade >= k.qtd && j.dinheiro >= k.qtd * MERCADORIAS[k.mercadoria].origem) {
+      let fonte = null; for (const p in PORTOS) if (PORTOS[p].produz === k.mercadoria && (fonte === null || dAqui[p] < dAqui[fonte])) fonte = p;
+      if (fonte && dLa[fonte] < dAqui[fonte] && dLa[fonte] + distancias(fonte)[k.porto] + 1 <= restam) v += premio * 0.25;
+    }
+  }
+  if (j.missao === 'rotas' && dest !== n.porto && somaCarga(n.carga) > 0 && !j.stats.rotasCarga.includes(rotaId(n.porto, dest))) v += 5;
   if (dest === n.porto) v -= 1; // incentiva a circular
   const ac = s.acontecimento || {};
   if (ac.tipo === 'tempestade' && ac.rota && dest !== n.porto && ac.rota === [n.porto, dest].sort().join('-')) v -= 4;

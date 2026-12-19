@@ -5,6 +5,9 @@ extends RefCounted
 
 const D = preload("res://regras/dados.gd")
 const Mo = preload("res://regras/motor.gd")
+const BOT_COMERCIO := 2.0
+const BOT_RESERVA := 8
+const BOT_MULTA := 6.0
 
 # Igual ao JS: (r * 1103515245 + 12345) & 0x7fffffff, calculado em vírgula flutuante como o JS faz.
 static func _rand(bot: Dictionary) -> float:
@@ -50,6 +53,7 @@ static func candidatos(s: Dictionary, j: Dictionary, n: Dictionary, dest: String
 		if k.porto == dest and tem >= k.qtd:
 			var v: float = k.moedas + k.prestigio * vpl + (vpl if j.stats.contratos < 4 else 0.0)
 			if j.missao == "rotas" or j.missao == "sombras": v += 4
+			if j.missao == "sombras" and not (dest in j.stats.contratosPortos): v += 5
 			c.append({"v": v, "a": {"tipo": "contrato", "navio": n.id, "contrato": id}, "ganho": k.moedas})
 	# vender
 	for m in n.carga:
@@ -71,7 +75,7 @@ static func candidatos(s: Dictionary, j: Dictionary, n: Dictionary, dest: String
 		for k in _contratos_visiveis(s):
 			if k.mercadoria == prod:
 				alvo = k; break
-		var v := q * margem
+		var v := q * margem * (BOT_COMERCIO if fim >= 2 else 1.0)
 		if alvo and q >= mini(3, alvo.qtd): v = maxf(v, (alvo.moedas - alvo.qtd * preco) * 0.8 + vpl * 0.6)
 		if q > 0 and v > 0: c.append({"v": v, "a": {"tipo": "comprar", "navio": n.id, "merc": prod, "qtd": q}, "custo": q * preco})
 	# influenciar
@@ -79,13 +83,14 @@ static func candidatos(s: Dictionary, j: Dictionary, n: Dictionary, dest: String
 		var lid = Mo.lideres(s)[dest]
 		var mx := _max_infl(s.jogadores, dest)
 		var prog := float(s.ronda) / float(s.rondasTotal)
-		var v: float = -D.CUSTOS.influenciar
+		var custo_inf: int = D.CUSTOS.influenciar + D.EQUILIBRIO.influenciaProgressiva * j.influencia[dest]
+		var v: float = -custo_inf
 		if j.influencia[dest] == 0: v += 2 + (4 if j.entrepostos.size() < 2 and cash >= 8 else 0)
 		if lid != j.id and j.influencia[dest] + 1 > mx - (0 if lid else 1): v += vpl * (0.3 + 0.7 * prog)
 		if j.missao == "diplomata" and j.influencia[dest] == 0: v += 6
 		if j.missao == "senhor": v += 3
 		if lid == j.id and mx - _max_infl(s.jogadores.filter(func(x): return x.id != j.id), dest) >= 1: v -= 3
-		if v > 0: c.append({"v": v, "a": {"tipo": "influenciar", "navio": n.id}, "custo": D.CUSTOS.influenciar})
+		if v > 0: c.append({"v": v, "a": {"tipo": "influenciar", "navio": n.id}, "custo": custo_inf})
 	# investir
 	if j.entrepostos.size() < D.LIMITES.entrepostos and not (dest in j.entrepostos):
 		var v: float = 2 * vpl - D.CUSTOS.entreposto + (8 if j.missao == "senhor" else 0) + (3 if fim >= 3 else 0)
@@ -118,6 +123,11 @@ static func candidatos(s: Dictionary, j: Dictionary, n: Dictionary, dest: String
 			var v: float = (valor_carga * 0.25 + (0 if alvo.dono in j.stats.vitorias else (9 if j.missao == "corsario" else 2))) * bot.agressivo * 1.6
 			if not j.stats.primeiraVitoria: v += vpl * 0.4 * bot.agressivo
 			if v > 1.5: c.append({"v": v, "a": {"tipo": "atacar", "navio": n.id, "alvoNavio": alvo.id}})
+	# fundo de maneio: enquanto houver partida pela frente, não gastar o dinheiro que serve para comerciar
+	if fim >= 2:
+		for x in c:
+			var cu: int = int(x.get("custo", 0))
+			if cu != 0 and x.a.tipo != "comprar" and x.a.tipo != "investir" and cash - cu < BOT_RESERVA: x.v -= BOT_MULTA
 	return c
 
 static func _por_valor(a, b) -> float:
@@ -128,6 +138,22 @@ static func _valor_destino(s: Dictionary, j: Dictionary, n: Dictionary, dest: St
 	var v: float = (cands[0].v if cands.size() > 0 else 0.0) + (cands[1].v if cands.size() > 1 else 0.0) * 0.5
 	for m in n.carga:
 		if not (m in D.PORTOS[dest].procura): v += n.carga[m] * _melhor_destino(s, dest, m, 1) * 0.25
+	# contratos: aproximar-se do porto de entrega com a carga certa, ou do porto que a produz
+	var d_aqui := Mo.distancias(n.porto)
+	var d_la := Mo.distancias(dest)
+	var vpl := _valor_pl(s)
+	var restam: int = s.rondasTotal - s.ronda
+	for id in s.contratosVisiveis:
+		var k = Mo.contrato_def(id)
+		var premio: float = k.moedas + k.prestigio * vpl + (vpl if j.stats.contratos < 4 else 0.0)
+		if int(n.carga.get(k.mercadoria, 0)) >= k.qtd:
+			if d_la[k.porto] < d_aqui[k.porto] and d_la[k.porto] <= restam: v += premio * 0.55
+		elif n.capacidade >= k.qtd and j.dinheiro >= k.qtd * D.MERCADORIAS[k.mercadoria].origem:
+			var fonte = null
+			for p in D.PORTOS:
+				if D.PORTOS[p].produz == k.mercadoria and (fonte == null or d_aqui[p] < d_aqui[fonte]): fonte = p
+			if fonte != null and d_la[fonte] < d_aqui[fonte] and d_la[fonte] + Mo.distancias(fonte)[k.porto] + 1 <= restam: v += premio * 0.25
+	if j.missao == "rotas" and dest != n.porto and Mo.soma_carga(n.carga) > 0 and not (Mo.rota_id(n.porto, dest) in j.stats.rotasCarga): v += 5
 	if dest == n.porto: v -= 1
 	var ac = s.acontecimento if s.acontecimento else {}
 	if ac.get("tipo") == "tempestade" and ac.get("rota") and dest != n.porto and ac.rota == Mo.rota_id(n.porto, dest): v -= 4

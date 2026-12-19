@@ -1,5 +1,6 @@
 // Sol das Caraíbas — motor de regras V2.1 (puro, determinístico com semente).
 // O estado é um objeto JSON simples. O servidor e o simulador usam as mesmas funções.
+import { EQUILIBRIO } from './dados.js';
 import {
   MERCADORIAS, PORTOS, ROTAS, rotaId, MERCADO, INICIO, CUSTOS, LIMITES, CARTAS,
   DESCOBERTAS, CONTRATOS, ACONTECIMENTOS, MISSOES, COMPANHIAS, MODOS, modoPara, MANOBRAS,
@@ -75,6 +76,7 @@ export function criarPartida({ jogadores, seed = Date.now() % 2147483647, modo =
       efeitos: {}, cartaUsada: false, acordosRonda: 0, pronto: false, registo: [], intel: [],
     };
     for (let k = 0; k < INICIO.cartas; k++) comprarCarta(s, j);
+    if (EQUILIBRIO.sombrasComCarta && j.missao === 'sombras' && !j.cartas.includes('contrabandista')) j.cartas.push('contrabandista');
     s.jogadores.push(j);
     criarNavio(s, j.id, portosIniciais[i % portosIniciais.length]);
   });
@@ -534,7 +536,7 @@ function executarAcao(s, quem, a) {
     case 'influenciar': {
       const n = navioNoPorto(s, quem, a.navio); const p = n.porto;
       if (j.influencia[p] >= LIMITES.influencia) throw new Error(`já tens influência máxima em ${nomeP(p)}.`);
-      const custo = Math.max(0, CUSTOS.influenciar - (j.efeitos.contacto ? 1 : 0));
+      const custo = Math.max(0, CUSTOS.influenciar + EQUILIBRIO.influenciaProgressiva * j.influencia[p] - (j.efeitos.contacto ? 1 : 0));
       pagar(j, custo); j.influencia[p] += 1;
       return `Influência em ${nomeP(p)} sobe para ${j.influencia[p]} (${custo} moedas).`;
     }
@@ -666,12 +668,12 @@ export function missaoCumprida(s, j) {
   const portosLiderados = Object.values(lid).filter((x) => x === j.id).length;
   const portosComInfluencia = Object.values(j.influencia).filter((v) => v >= 1).length;
   switch (j.missao) {
-    case 'sombras': return { ok: st.contratosPortos.length >= 3 && st.clandestinas >= 1, progresso: `${st.contratosPortos.length}/3 portos com contratos · ${Math.min(1, st.clandestinas)}/1 venda clandestina` };
-    case 'diplomata': return { ok: portosComInfluencia >= 3 && st.acordos >= 1, progresso: `${portosComInfluencia}/3 portos com influência · ${Math.min(1, st.acordos)}/1 acordo registado` };
-    case 'corsario': { const op = naviosDe(s, j.id).some((n) => !n.incapacitado && n.casco > 0); return { ok: st.vitorias.length >= 2 && op, progresso: `${st.vitorias.length}/2 vitórias contra rivais diferentes · ${op ? 'navio operacional' : 'sem navio operacional'}` }; }
+    case 'sombras': return { ok: st.contratosPortos.length >= EQUILIBRIO.sombrasPortos && st.clandestinas >= 1, progresso: `${st.contratosPortos.length}/${EQUILIBRIO.sombrasPortos} portos com contratos · ${Math.min(1, st.clandestinas)}/1 venda clandestina` };
+    case 'diplomata': return { ok: portosComInfluencia >= EQUILIBRIO.diplomataPortos && st.acordos >= 1, progresso: `${portosComInfluencia}/${EQUILIBRIO.diplomataPortos} portos com influência · ${Math.min(1, st.acordos)}/1 acordo registado` };
+    case 'corsario': { const op = naviosDe(s, j.id).some((n) => !n.incapacitado && n.casco > 0); return { ok: st.vitorias.length >= EQUILIBRIO.corsarioVitorias && op, progresso: `${st.vitorias.length}/${EQUILIBRIO.corsarioVitorias} vitórias contra rivais diferentes · ${op ? 'navio operacional' : 'sem navio operacional'}` }; }
     case 'cartografo': return { ok: j.descobertas.length >= 3 && j.artefactos.length >= 1, progresso: `${j.descobertas.length}/3 descobertas · ${Math.min(1, j.artefactos.length)}/1 artefacto` };
-    case 'senhor': return { ok: j.entrepostos.length >= 2 && portosLiderados >= 2, progresso: `${j.entrepostos.length}/2 entrepostos · ${portosLiderados}/2 portos liderados` };
-    case 'rotas': return { ok: st.rotasCarga.length >= 4 && st.contratos >= 2, progresso: `${st.rotasCarga.length}/4 rotas com carga · ${st.contratos}/2 contratos` };
+    case 'senhor': return { ok: j.entrepostos.length >= 2 && portosLiderados >= EQUILIBRIO.senhorPortos, progresso: `${j.entrepostos.length}/2 entrepostos · ${portosLiderados}/${EQUILIBRIO.senhorPortos} portos liderados` };
+    case 'rotas': return { ok: st.rotasCarga.length >= 4 && st.contratos >= EQUILIBRIO.rotasContratos, progresso: `${st.rotasCarga.length}/4 rotas com carga · ${st.contratos}/${EQUILIBRIO.rotasContratos} contratos` };
   }
   return { ok: false, progresso: '' };
 }
@@ -685,7 +687,7 @@ export function pontuacao(s, j) {
     entrepostos: Math.min(4, j.entrepostos.length * 2),
     politica: Math.min(4, Object.values(lid).filter((x) => x === j.id).length),
     missao: m.ok ? 4 : 0,
-    dinheiro: Math.max(0, Math.min(4, Math.floor(liquido / 10))),
+    dinheiro: Math.max(0, Math.min(4, Math.floor(liquido / EQUILIBRIO.moedasPorPL))),
     descobertas: Math.min(4, j.descobertas.length + (j.artefactos.length ? 1 : 0)),
     contratos: Math.min(4, j.stats.contratos),
   };

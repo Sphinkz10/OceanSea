@@ -163,6 +163,7 @@ static func criar_partida(jogadores: Array, seed: int = -1, modo = null, rondas 
 			"efeitos": {}, "cartaUsada": false, "acordosRonda": 0, "pronto": false, "registo": [], "intel": [], "descontoUsado": {},
 		}
 		for k in D.INICIO.cartas: comprar_carta(s, j)
+		if D.EQUILIBRIO.sombrasComCarta and j.missao == "sombras" and not ("contrabandista" in j.cartas): j.cartas.append("contrabandista")
 		s.jogadores.append(j)
 		criar_navio(s, j.id, portos_iniciais[i % portos_iniciais.size()])
 	s.prioridade = int(floor(rnd(s) * n))
@@ -774,7 +775,7 @@ static func _executar_acao(s: Dictionary, quem, a: Dictionary) -> Array:
 		"influenciar":
 			var p: String = n.porto
 			if j.influencia[p] >= D.LIMITES.influencia: return [false, "já tens influência máxima em %s." % nome_p(p)]
-			var custo := maxi(0, D.CUSTOS.influenciar - (1 if j.efeitos.get("contacto") else 0))
+			var custo := maxi(0, D.CUSTOS.influenciar + D.EQUILIBRIO.influenciaProgressiva * j.influencia[p] - (1 if j.efeitos.get("contacto") else 0))
 			var e := _pagar(j, custo)
 			if e: return [false, e]
 			j.influencia[p] += 1
@@ -943,14 +944,14 @@ static func missao_cumprida(s: Dictionary, j: Dictionary) -> Dictionary:
 	for p in j.influencia:
 		if j.influencia[p] >= 1: com_infl += 1
 	match j.missao:
-		"sombras": return {"ok": st.contratosPortos.size() >= 3 and st.clandestinas >= 1, "progresso": "%d/3 portos com contratos · %d/1 venda clandestina" % [st.contratosPortos.size(), mini(1, st.clandestinas)]}
-		"diplomata": return {"ok": com_infl >= 3 and st.acordos >= 1, "progresso": "%d/3 portos com influência · %d/1 acordo registado" % [com_infl, mini(1, st.acordos)]}
+		"sombras": return {"ok": st.contratosPortos.size() >= D.EQUILIBRIO.sombrasPortos and st.clandestinas >= 1, "progresso": "%d/%d portos com contratos · %d/1 venda clandestina" % [st.contratosPortos.size(), D.EQUILIBRIO.sombrasPortos, mini(1, st.clandestinas)]}
+		"diplomata": return {"ok": com_infl >= D.EQUILIBRIO.diplomataPortos and st.acordos >= 1, "progresso": "%d/%d portos com influência · %d/1 acordo registado" % [com_infl, D.EQUILIBRIO.diplomataPortos, mini(1, st.acordos)]}
 		"corsario":
 			var op := navios_de(s, j.id).any(func(n): return not n.incapacitado and n.casco > 0)
-			return {"ok": st.vitorias.size() >= 2 and op, "progresso": "%d/2 vitórias contra rivais diferentes · %s" % [st.vitorias.size(), "navio operacional" if op else "sem navio operacional"]}
+			return {"ok": st.vitorias.size() >= D.EQUILIBRIO.corsarioVitorias and op, "progresso": "%d/%d vitórias contra rivais diferentes · %s" % [st.vitorias.size(), D.EQUILIBRIO.corsarioVitorias, "navio operacional" if op else "sem navio operacional"]}
 		"cartografo": return {"ok": j.descobertas.size() >= 3 and j.artefactos.size() >= 1, "progresso": "%d/3 descobertas · %d/1 artefacto" % [j.descobertas.size(), mini(1, j.artefactos.size())]}
-		"senhor": return {"ok": j.entrepostos.size() >= 2 and liderados >= 2, "progresso": "%d/2 entrepostos · %d/2 portos liderados" % [j.entrepostos.size(), liderados]}
-		"rotas": return {"ok": st.rotasCarga.size() >= 4 and st.contratos >= 2, "progresso": "%d/4 rotas com carga · %d/2 contratos" % [st.rotasCarga.size(), st.contratos]}
+		"senhor": return {"ok": j.entrepostos.size() >= 2 and liderados >= D.EQUILIBRIO.senhorPortos, "progresso": "%d/2 entrepostos · %d/%d portos liderados" % [j.entrepostos.size(), liderados, D.EQUILIBRIO.senhorPortos]}
+		"rotas": return {"ok": st.rotasCarga.size() >= 4 and st.contratos >= D.EQUILIBRIO.rotasContratos, "progresso": "%d/4 rotas com carga · %d/%d contratos" % [st.rotasCarga.size(), st.contratos, D.EQUILIBRIO.rotasContratos]}
 	return {"ok": false, "progresso": ""}
 
 static func pontuacao(s: Dictionary, j: Dictionary) -> Dictionary:
@@ -962,7 +963,7 @@ static func pontuacao(s: Dictionary, j: Dictionary) -> Dictionary:
 		"entrepostos": mini(4, j.entrepostos.size() * 2),
 		"politica": mini(4, _conta_lider(lid, j.id)),
 		"missao": 4 if m.ok else 0,
-		"dinheiro": maxi(0, mini(4, floori(liquido / 10.0))),
+		"dinheiro": maxi(0, mini(4, floori(float(liquido) / D.EQUILIBRIO.moedasPorPL))),
 		"descobertas": mini(4, j.descobertas.size() + (1 if j.artefactos.size() else 0)),
 		"contratos": mini(4, j.stats.contratos),
 	}

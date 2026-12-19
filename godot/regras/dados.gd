@@ -313,5 +313,16 @@ const MODOS = {
 
 const TEMPOS = {"negociacao": 180, "planeamento": 90, "combate": 30}
 
+const EQUILIBRIO = {
+	"moedasPorPL": 10,
+	"influenciaProgressiva": 0,
+	"sombrasComCarta": false,
+	"diplomataPortos": 3,
+	"sombrasPortos": 3,
+	"rotasContratos": 2,
+	"corsarioVitorias": 2,
+	"senhorPortos": 2
+}
+
 static func modo_para(n: int) -> String:
 	return "duelo" if n <= 2 else ("rivais" if n <= 6 else "conselho")
