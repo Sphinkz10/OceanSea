@@ -234,6 +234,12 @@ const servidor = http.createServer(async (req, res) => {
     catch { res.writeHead(400); res.end(); }
     return;
   }
+  if (url.pathname === '/precache.json') {
+    const lista = [];
+    const andar = (d, rel) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { if (f.isDirectory()) andar(path.join(d, f.name), rel + '/' + f.name); else if (/\.(webp|png|jpg|ttf)$/.test(f.name)) lista.push(rel + '/' + f.name); } };
+    andar(path.join(RAIZ, 'public', 'assets'), '/assets');
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'max-age=3600' }); res.end(JSON.stringify(lista)); return;
+  }
   if (url.pathname === '/saude') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok ' + salas.size); return; }
   let rel = decodeURIComponent(url.pathname);
   if (rel === '/') rel = '/index.html';

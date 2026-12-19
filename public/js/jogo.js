@@ -1,5 +1,6 @@
 // Aplicação do telemóvel do Sol das Caraíbas.
 import { PORTOS, MERCADORIAS, CONTRATOS, CARTAS, DESCOBERTAS, MISSOES, MANOBRAS, COMPANHIAS, CUSTOS, LIMITES, ACOES, ROTAS } from '/shared/dados.js';
+import { criarSolo, temSoloGuardado, apagarSolo } from '/js/solo.js';
 import { A, $, el, esc, ligar, criarMapa, companhia, retratoDe, NOMES_FASE, sincronizar, segundosAte, fmtTempo, toast, descobertasDoPorto } from '/js/comum.js';
 
 const raiz = $('#raiz');
@@ -15,10 +16,11 @@ const st = {
   vista: null, sala: null, aba: 'jogar', rascunho: null, chaveRascunho: null, acordo: null, ultimaFase: null, vistos: {},
 };
 if (params.get('sala') && st.cred && st.cred.codigo !== params.get('sala').toUpperCase()) st.cred = null;
+st.modo = null; // só entra numa sala quando o jogador escolhe (ou ao recarregar uma sala/partida em curso)
 
 function guardarCred(c) { st.cred = { ...(st.cred || {}), ...c }; localStorage.setItem('sol_cred', JSON.stringify(st.cred)); }
 
-const rede = ligar((m) => {
+function aoMensagem(m) {
   if (m.t === 'credenciais') {
     guardarCred({ codigo: m.codigo, token: m.token ?? st.cred?.token, jogadorId: m.jogadorId ?? st.cred?.jogadorId, adminToken: m.adminToken ?? st.cred?.adminToken });
     history.replaceState(null, '', '/?sala=' + m.codigo);
@@ -31,14 +33,29 @@ const rede = ligar((m) => {
   }
   if (m.t === 'erro') {
     toast(m.msg, true);
-    if (/encontrei/.test(m.msg)) { localStorage.removeItem('sol_cred'); st.cred = null; st.sala = null; desenhar(); }
+    if (/encontrei/.test(m.msg)) { localStorage.removeItem('sol_cred'); st.cred = null; st.sala = null; st.modo = null; history.replaceState(null, '', '/'); desenhar(); }
   }
   if (m.t === 'aviso') toast(m.msg);
-}, () => {
-  if (st.cred?.codigo && st.cred?.token) rede.enviar({ t: 'entrar', codigo: st.cred.codigo, token: st.cred.token, adminToken: st.cred.adminToken });
-  else if (st.cred?.codigo && st.cred?.adminToken) rede.enviar({ t: 'ecra', codigo: st.cred.codigo, adminToken: st.cred.adminToken });
-  desenhar();
-});
+}
+
+// transporte: servidor (multijogador) ou partida local a solo
+let rede = null, solo = null;
+function ligarServidor() {
+  if (rede) return rede;
+  rede = ligar((m) => { if (st.modo === 'rede') aoMensagem(m); }, () => {
+    if (st.modo !== 'rede') return;
+    if (st.cred?.codigo && st.cred?.token) rede.enviar({ t: 'entrar', codigo: st.cred.codigo, token: st.cred.token, adminToken: st.cred.adminToken });
+    else if (st.cred?.codigo && st.cred?.adminToken) rede.enviar({ t: 'ecra', codigo: st.cred.codigo, adminToken: st.cred.adminToken });
+  });
+  return rede;
+}
+function enviar(m) { if (st.modo === 'solo') solo?.enviar(m); else ligarServidor().enviar(m); }
+function entrarRede() { solo?.parar(); solo = null; st.modo = 'rede'; ligarServidor(); }
+function iniciarSolo(config) {
+  solo?.parar(); st.modo = 'solo'; st.vista = null; st.sala = null; st.chaveRascunho = null;
+  history.replaceState(null, '', '/?solo=1');
+  solo = criarSolo(aoMensagem, config);
+}
 
 function vibrar() { try { navigator.vibrate?.(60); } catch { /* sem vibração */ } }
 
@@ -52,19 +69,21 @@ function prepararRascunho(doServidor) {
   }
   for (const n of v.meusNavios) if (!st.rascunho.movimentos[n.id]) st.rascunho.movimentos[n.id] = n.porto;
 }
-function enviarRascunho() { rede.enviar({ t: 'rascunho', ordens: ordensLimpo() }); }
+function enviarRascunho() { enviar({ t: 'rascunho', ordens: ordensLimpo() }); }
 function ordensLimpo() { return { movimentos: st.rascunho.movimentos, acoes: st.rascunho.acoes.filter(Boolean), armazem: st.rascunho.armazem }; }
 const destinoDe = (n) => (st.vista.fase === 'planeamento' ? st.rascunho?.movimentos?.[n.id] : null) || n.porto;
 
 // ---------- desenho ----------
 function desenhar() {
+  if (!st.modo) return desenharMenu();
+  if (st.modo === 'solo') return st.vista ? desenharJogo() : (raiz.innerHTML = '<main><div class="papel cartao"><p>A preparar a partida…</p></div></main>');
   if (!st.sala || (!st.cred?.jogadorId && !st.vista)) return desenharEntrada();
   if (!st.vista) return desenharLobby();
   if (!st.vista.eu) return desenharEntrada();
   desenharJogo();
 }
 
-function desenharEntrada() {
+function desenharEntrada(criar = false) {
   const cod = params.get('sala') || st.cred?.codigo || '';
   raiz.innerHTML = `<div class="entrada">
     <div class="logo">Sol das Caraíbas</div>
@@ -81,11 +100,14 @@ function desenharEntrada() {
       <button class="botao secundario" id="criar">Criar sala aqui</button>
       <a class="botao secundario" href="/tv" style="text-decoration:none">Abrir ecrã da TV</a>
     </div>
+    <button class="botao secundario pequeno" id="voltarMenu">‹ Menu</button>
     <p class="nota" style="text-align:center">Para jogar à mesa, abre o <b>ecrã da TV</b> num tablet, portátil ou televisão e entra com o código que aparece lá.</p>
   </div>`;
   const nome = () => { const n = $('#nomeEntrada').value.trim(); if (!n) { toast('Escreve o teu nome.', true); return null; } localStorage.setItem('sol_nome', n); return n; };
-  $('#entrar').onclick = () => { const n = nome(); const c = $('#codigoEntrada').value.trim().toUpperCase(); if (!n) return; if (c.length !== 4) return toast('O código tem 4 letras.', true); localStorage.removeItem('sol_cred'); st.cred = null; rede.enviar({ t: 'entrar', codigo: c, nome: n }); };
-  $('#criar').onclick = () => { const n = nome(); if (!n) return; localStorage.removeItem('sol_cred'); st.cred = null; rede.enviar({ t: 'criar', nome: n }); };
+  $('#entrar').onclick = () => { const n = nome(); const c = $('#codigoEntrada').value.trim().toUpperCase(); if (!n) return; if (c.length !== 4) return toast('O código tem 4 letras.', true); localStorage.removeItem('sol_cred'); st.cred = null; enviar({ t: 'entrar', codigo: c, nome: n }); };
+  $('#criar').onclick = () => { const n = nome(); if (!n) return; localStorage.removeItem('sol_cred'); st.cred = null; enviar({ t: 'criar', nome: n }); };
+  $('#voltarMenu').onclick = () => { st.modo = null; history.replaceState(null, '', '/'); desenhar(); };
+  if (criar) $('#criar').scrollIntoView();
 }
 
 function desenharLobby() {
@@ -107,14 +129,64 @@ function desenharLobby() {
       : '<p class="nota" style="text-align:center">À espera que o anfitrião comece a partida…</p>'}
     <button class="botao secundario pequeno" id="sair">Sair da sala</button>
   </main>`;
-  raiz.querySelectorAll('[data-comp]').forEach((b) => (b.onclick = () => rede.enviar({ t: 'companhia', companhia: b.dataset.comp })));
-  raiz.querySelectorAll('[data-remover]').forEach((b) => (b.onclick = () => rede.enviar({ t: 'remover', id: b.dataset.remover })));
-  $('#maisBot') && ($('#maisBot').onclick = () => rede.enviar({ t: 'adicionarBot' }));
-  $('#iniciar') && ($('#iniciar').onclick = () => rede.enviar({ t: 'iniciar', perfil: $('#perfil').value }));
+  raiz.querySelectorAll('[data-comp]').forEach((b) => (b.onclick = () => enviar({ t: 'companhia', companhia: b.dataset.comp })));
+  raiz.querySelectorAll('[data-remover]').forEach((b) => (b.onclick = () => enviar({ t: 'remover', id: b.dataset.remover })));
+  $('#maisBot') && ($('#maisBot').onclick = () => enviar({ t: 'adicionarBot' }));
+  $('#iniciar') && ($('#iniciar').onclick = () => enviar({ t: 'iniciar', perfil: $('#perfil').value }));
   $('#sair').onclick = sair;
 }
 
-function sair() { localStorage.removeItem('sol_cred'); st.cred = null; st.sala = null; st.vista = null; history.replaceState(null, '', '/'); location.reload(); }
+function sair() {
+  if (st.modo === 'solo') { solo?.parar(); solo = null; } else localStorage.removeItem('sol_cred');
+  history.replaceState(null, '', '/'); location.reload();
+}
+
+function desenharMenu() {
+  const guardado = temSoloGuardado();
+  const salaAnterior = st.cred?.codigo && st.cred?.token ? st.cred.codigo : null;
+  raiz.innerHTML = `<div class="entrada">
+    <div class="logo">Sol das Caraíbas</div>
+    <div class="sub">Comércio, pirataria e intriga para 1 a 12 capitães</div>
+    <div class="papel cartao">
+      <h2>Jogar sozinho</h2>
+      <p class="nota">Uma partida contra bots, toda no telemóvel. Funciona sem internet depois da primeira visita.</p>
+      ${guardado ? `<button class="botao largo" id="continuarSolo">Continuar partida (ronda ${guardado.estado.ronda}/${guardado.estado.rondasTotal})</button>` : ''}
+      <button class="botao ${guardado ? 'secundario' : ''} largo" id="novoSolo" style="margin-top:8px">Nova partida contra bots</button>
+    </div>
+    <div class="papel cartao">
+      <h2>Jogar com amigos</h2>
+      ${salaAnterior ? `<button class="botao largo" id="voltarSala">Voltar à sala ${esc(salaAnterior)}</button>` : ''}
+      <div class="grelha2" style="margin-top:8px"><button class="botao secundario" id="irEntrar">Entrar numa sala</button><button class="botao secundario" id="irCriar">Criar sala</button></div>
+      <p class="nota">Para jogar à mesa, abre o <a href="/tv">ecrã da TV</a> num tablet, portátil ou televisão e entra com o código que aparece lá.</p>
+    </div>
+  </div>`;
+  $('#continuarSolo') && ($('#continuarSolo').onclick = () => iniciarSolo(null));
+  $('#novoSolo').onclick = () => folhaSolo(!!guardado);
+  $('#voltarSala') && ($('#voltarSala').onclick = () => { history.replaceState(null, '', '/?sala=' + salaAnterior); entrarRede(); desenhar(); });
+  $('#irEntrar').onclick = () => { localStorage.removeItem('sol_cred'); st.cred = null; entrarRede(); st.sala = null; desenharEntrada(); };
+  $('#irCriar').onclick = () => { localStorage.removeItem('sol_cred'); st.cred = null; entrarRede(); st.sala = null; desenharEntrada(true); };
+}
+
+function folhaSolo(substituir) {
+  let bots = 3, comp = localStorage.getItem('sol_comp') || 'escuna';
+  const html = () => `<h3>Nova partida a solo</h3>
+    <label for="soloNome">O teu nome de capitão</label><input id="soloNome" maxlength="18" value="${esc(localStorage.getItem('sol_nome') || '')}" placeholder="Ex.: Inês">
+    <label>Bots adversários</label><div class="passo" style="justify-content:center"><button data-b="-1">−</button><span id="nb">${bots}</span><button data-b="1">+</button></div>
+    <p class="nota" style="text-align:center" id="modoSolo"></p>
+    <label>A tua companhia</label><div class="empresa">${COMPANHIAS.map((c) => `<button style="--c:${c.cor}" data-c="${c.id}" class="${comp === c.id ? 'sel' : ''}"><img src="${A.navio(c.id, 'se')}" alt="">${esc(c.nome)}</button>`).join('')}</div>
+    ${substituir ? '<p class="nota">A partida a solo guardada será substituída.</p>' : ''}
+    <div class="grelha2" style="margin-top:12px"><button class="botao secundario" data-fechar>Cancelar</button><button class="botao" id="soloIr">Içar velas!</button></div>`;
+  const f = abrirFolha(html());
+  const modo = () => { $('#nb', f).textContent = bots; const n = bots + 1; $('#modoSolo', f).textContent = n <= 2 ? 'Duelo: 6 rondas' : n <= 6 ? 'Companhias Rivais: 8 rondas' : 'Grande Conselho: 7 rondas'; };
+  modo();
+  f.querySelectorAll('[data-b]').forEach((b) => (b.onclick = () => { bots = Math.max(1, Math.min(11, bots + +b.dataset.b)); modo(); }));
+  f.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => { comp = b.dataset.c; f.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); }));
+  $('#soloIr', f).onclick = () => {
+    const nome = $('#soloNome', f).value.trim() || 'Capitão';
+    localStorage.setItem('sol_nome', nome); localStorage.setItem('sol_comp', comp);
+    fecharFolha(); apagarSolo(); iniciarSolo({ nome, companhia: comp, bots });
+  };
+}
 
 const ABAS = [
   { id: 'jogar', nome: 'Ronda', icone: 'icone_leme' },
@@ -172,7 +244,7 @@ function cartaoAcontecimento(v) {
 function botaoPronto(v, texto = 'Estou pronto') {
   return v.eu.pronto ? `<button class="botao secundario largo" data-pronto="0">✔ Pronto · à espera dos outros (${v.jogadores.filter((j) => j.pronto).length}/${v.jogadores.length})</button>` : `<button class="botao largo" data-pronto="1">${texto}</button>`;
 }
-function ligarPronto(c) { c.querySelectorAll('[data-pronto]').forEach((b) => (b.onclick = () => rede.enviar({ t: 'pronto', valor: b.dataset.pronto === '1' }))); }
+function ligarPronto(c) { c.querySelectorAll('[data-pronto]').forEach((b) => (b.onclick = () => enviar({ t: 'pronto', valor: b.dataset.pronto === '1' }))); }
 
 function faseAcontecimento(c, v) {
   c.innerHTML = `${cartaoAcontecimento(v)}
@@ -200,8 +272,8 @@ function faseNegociacao(c, v) {
   </div>
   ${botaoPronto(v, 'Pronto para planear')}`;
   ligarPronto(c);
-  c.querySelectorAll('[data-aceitar]').forEach((b) => (b.onclick = () => rede.enviar({ t: 'responderAcordo', id: b.dataset.aceitar, aceitar: true })));
-  c.querySelectorAll('[data-recusar]').forEach((b) => (b.onclick = () => rede.enviar({ t: 'responderAcordo', id: b.dataset.recusar, aceitar: false })));
+  c.querySelectorAll('[data-aceitar]').forEach((b) => (b.onclick = () => enviar({ t: 'responderAcordo', id: b.dataset.aceitar, aceitar: true })));
+  c.querySelectorAll('[data-recusar]').forEach((b) => (b.onclick = () => enviar({ t: 'responderAcordo', id: b.dataset.recusar, aceitar: false })));
   $('#novoAcordo').onclick = () => folhaAcordo(v, outros);
 }
 
@@ -239,7 +311,7 @@ function folhaAcordo(v, outros) {
   f.querySelectorAll('[data-menos]').forEach((b) => (b.onclick = () => mexer(b.dataset.menos, -1)));
   $('#acEnviar', f).onclick = () => {
     ler();
-    rede.enviar({ t: 'acordo', oferta: { para: ac.para, dar: { moedas: ac.dar.moedas, carga: ac.dar.carga, licenca: ac.dar.licenca || null }, receber: ac.receber, pacto: ac.pacto, texto: ac.texto } });
+    enviar({ t: 'acordo', oferta: { para: ac.para, dar: { moedas: ac.dar.moedas, carga: ac.dar.carga, licenca: ac.dar.licenca || null }, receber: ac.receber, pacto: ac.pacto, texto: ac.texto } });
     st.acordo = null; fecharFolha();
   };
 }
@@ -264,9 +336,9 @@ function fasePlaneamento(c, v) {
   c.querySelectorAll('[data-arm]').forEach((b) => (b.onclick = () => folhaArmazem(v, b.dataset.arm)));
   $('#confirmar') && ($('#confirmar').onclick = () => {
     if (!r.acoes.filter(Boolean).length && !confirm('Não escolheste nenhuma ação. Confirmar mesmo assim?')) return;
-    rede.enviar({ t: 'ordens', ordens: ordensLimpo() });
+    enviar({ t: 'ordens', ordens: ordensLimpo() });
   });
-  $('#alterar') && ($('#alterar').onclick = () => rede.enviar({ t: 'ordens', cancelar: true }));
+  $('#alterar') && ($('#alterar').onclick = () => enviar({ t: 'ordens', cancelar: true }));
 }
 
 function limparAcoesInvalidas(v) {
@@ -436,8 +508,13 @@ function folhaArmazem(v, nid) {
 
 // ---------- movimento, combate, resolução ----------
 function faseMovimento(c, v) {
-  c.innerHTML = `<div class="papel cartao" style="text-align:center"><h2>Os navios estão a navegar…</h2><img src="${A.navio(v.eu.companhia, 'e')}" style="width:50%" alt=""><p class="nota">Olha para o ecrã partilhado ou para a aba Mapa.</p></div>
+  c.innerHTML = `<div class="papel cartao" style="text-align:center"><h2>Os navios estão a navegar…</h2></div>
+    <div id="mapaMov" class="pequeno"></div>
     ${v.eu.intel.length ? `<div class="papel cartao"><h3>Informações secretas</h3>${v.eu.intel.map((i) => `<p>${esc(i.texto)}</p>`).join('')}</div>` : ''}`;
+  const m = criarMapa($('#mapaMov'), { mini: true });
+  const origem = { ...v, navios: v.navios.map((n) => ({ ...n, porto: n.origem || n.porto })) };
+  m.atualizar(origem, { meuId: v.eu.id });
+  setTimeout(() => m.atualizar(v, { meuId: v.eu.id }), 120);
 }
 
 function faseCombate(c, v) {
@@ -452,7 +529,7 @@ function faseCombate(c, v) {
       <p class="nota">Escolhe a manobra em segredo. ${m.papel === 'atacante' ? 'Se não escolheres, bombardeias.' : 'Se não escolheres, manobras.'}</p>
       <div class="manobras">${Object.entries(MANOBRAS).map(([k, d]) => `<button class="manobra ${m.escolha === k ? 'sel' : ''}" data-man="${m.id}|${k}"><img src="${A.icone(d.icone)}" alt="">${d.nome}<small>${d.desc}</small></button>`).join('')}</div></div>`;
   }).join('') + `<details class="papel cartao"><summary><b>Matriz de combate</b></summary>${matrizHtml()}</details>`;
-  c.querySelectorAll('[data-man]').forEach((b) => (b.onclick = () => { const [id, man] = b.dataset.man.split('|'); rede.enviar({ t: 'manobra', combate: id, manobra: man }); vibrar(); }));
+  c.querySelectorAll('[data-man]').forEach((b) => (b.onclick = () => { const [id, man] = b.dataset.man.split('|'); enviar({ t: 'manobra', combate: id, manobra: man }); vibrar(); }));
 }
 
 function matrizHtml() {
@@ -482,7 +559,7 @@ function faseFim(c, v) {
       <div class="pts nota" style="margin-top:6px"><span>Prestígio</span><b>${l.pontos.prestigio}</b><span>Entrepostos</span><b>${l.pontos.entrepostos}</b><span>Liderança política</span><b>${l.pontos.politica}</b><span>Missão secreta</span><b>${l.pontos.missao}</b><span>Dinheiro</span><b>${l.pontos.dinheiro}</b><span>Descobertas</span><b>${l.pontos.descobertas}</b><span>Contratos públicos</span><b>${l.pontos.contratos}</b></div></div>`).join('')}
     ${st.sala.admin ? '<button class="botao largo" id="nova">Nova partida</button>' : ''}
     <button class="botao secundario largo" id="sairFim">Sair</button>`;
-  $('#nova') && ($('#nova').onclick = () => rede.enviar({ t: 'novaPartida' }));
+  $('#nova') && ($('#nova').onclick = () => enviar({ t: 'novaPartida' }));
   $('#sairFim').onclick = sair;
 }
 
@@ -532,7 +609,7 @@ function folhaCarta(v, k) {
   if (d.alvo === 'navio') alvoHtml = `<label>Navio</label><select id="alvo">${v.meusNavios.map((n) => `<option value="${n.id}">${esc(n.nome)} (casco ${n.casco}/${n.cascoMax})</option>`).join('')}</select>`;
   if (k === 'cartanautica') { const livres = Object.entries(DESCOBERTAS).filter(([id]) => !v.descobertas[id].exploradaPor); alvoHtml = `<label>Local a revelar</label><select id="alvo">${livres.map(([id, x]) => `<option value="${id}">${esc(x.nome)} (${esc(nomeP(x.porto))})${x.misterio ? ' · mistério' : ''}</option>`).join('')}</select>`; }
   const f = abrirFolha(`<h3>${esc(d.nome)}</h3><p>${esc(d.desc)}</p>${alvoHtml}<div class="grelha2" style="margin-top:14px"><button class="botao secundario" data-fechar>Cancelar</button><button class="botao" id="jogar">Jogar carta</button></div>`);
-  $('#jogar', f).onclick = () => { rede.enviar({ t: 'carta', carta: k, alvo: $('#alvo', f)?.value || null }); fecharFolha(); };
+  $('#jogar', f).onclick = () => { enviar({ t: 'carta', carta: k, alvo: $('#alvo', f)?.value || null }); fecharFolha(); };
 }
 
 function abaMissao(c, v) {
@@ -566,4 +643,7 @@ setInterval(() => {
   const s = segundosAte(st.sala.prazo); r.textContent = fmtTempo(s); r.classList.toggle('urgente', s !== null && s <= 10);
 }, 250);
 
+if (params.get('solo') && temSoloGuardado()) iniciarSolo(null);
+else if (params.get('sala') && st.cred?.codigo === params.get('sala').toUpperCase() && st.cred?.token) entrarRede();
+else if (params.get('sala')) { entrarRede(); }
 desenhar();
