@@ -242,7 +242,8 @@ static func manobra_bot(s: Dictionary, id: String, combate: Dictionary) -> Strin
 	if carregado: return "manobrar" if r < 0.4 else ("retirar" if r < 0.7 else "bombardear")
 	return "bombardear" if r < 0.4 else ("manobrar" if r < 0.75 else "retirar")
 
-static func negociar_bot(s: Dictionary, id: String) -> void:
+# Responde às propostas pendentes dirigidas a este bot.
+static func responder_pendentes(s: Dictionary, id: String) -> void:
 	var j = Mo.jog(s, id)
 	var bot := perfil_bot(s, id)
 	var pend: Array = s.acordos.filter(func(a): return a.para == id and a.estado == "pendente")
@@ -253,6 +254,11 @@ static func negociar_bot(s: Dictionary, id: String) -> void:
 		for m in a.receber.carga: rec += a.receber.carga[m] * 3
 		var aceitar: bool = dar >= rec and (bot.agressivo < 0.5 if a.pacto else true) and j.acordosRonda < 1
 		if Mo.responder_acordo(s, id, a.id, aceitar) != "": Mo.responder_acordo(s, id, a.id, false)
+
+static func negociar_bot(s: Dictionary, id: String) -> void:
+	responder_pendentes(s, id)
+	var j = Mo.jog(s, id)
+	var bot := perfil_bot(s, id)
 	if j.missao == "diplomata" and j.stats.acordos == 0 and j.acordosRonda == 0 and not s.acordos.any(func(a): return a.de == id and a.ronda == s.ronda):
 		var bots_outros: Array = s.jogadores.filter(func(x): return x.id != id and x.bot)
 		var idx := int(floor(_rand(bot) * maxi(1, s.jogadores.size() - 1)))

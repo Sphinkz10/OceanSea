@@ -33,6 +33,7 @@ var sel := ""                 # navio selecionado
 var plano := {"movimentos": {}, "acoes": []}
 var qtds := {}
 var painel: Control
+var sala_porto := ""
 var painel_porto := ""
 var lbl := {}
 var dica: Label
@@ -342,8 +343,50 @@ func _proxima_proposta() -> void:
 	var recusar := func():
 		Mo.responder_acordo(s, EU, a.id, false); _proxima_proposta()
 	_botao_desenho(extra, Rect2(160, 790, 420, 130), "Recusar", recusar)
-	_botao_desenho(extra, Rect2(600, 790, 470, 130), "Negociar", func(): _aviso("Contrapropostas: ainda não disponível."))
+	_botao_desenho(extra, Rect2(600, 790, 470, 130), "Negociar", func():
+		Mo.responder_acordo(s, EU, a.id, false)
+		_propor(a.de, _proxima_proposta))
 	_botao_desenho(extra, Rect2(1090, 790, 420, 130), "Aceitar", aceitar)
+
+# Construtor de propostas: moedas para cada lado e pacto de paz. O rival responde logo.
+var prop := {"dou": 0, "peco": 0, "pacto": true}
+func _propor(alvo: String, depois: Callable) -> void:
+	var nome := Mo.nome_j(s, alvo)
+	var cx := _abrir_painel("Acordo com %s" % nome, Rect2(386, 150, 900, 0), true, false)
+	for lado in [["dou", "Dou"], ["peco", "Peço"]]:
+		var linha := HBoxContainer.new()
+		linha.add_theme_constant_override("separation", 14)
+		var txt := _t("%s: %s" % [lado[1], "1 moeda" if prop[lado[0]] == 1 else "%d moedas" % prop[lado[0]]], 32, true)
+		txt.size_flags_horizontal = SIZE_EXPAND_FILL
+		linha.add_child(txt)
+		for passo in [-1, 1]:
+			var bq := _botao_linha("−" if passo < 0 else "+", false, false)
+			bq.custom_minimum_size = Vector2(110, 92)
+			bq.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bq.pressed.connect(func():
+				prop[lado[0]] = clampi(prop[lado[0]] + passo, 0, 20); _propor(alvo, depois))
+			linha.add_child(bq)
+		cx.add_child(linha)
+	var bp := _botao_linha("Pacto de paz nesta ronda: " + ("sim" if prop.pacto else "não"), prop.pacto, false)
+	bp.pressed.connect(func(): prop.pacto = not prop.pacto; _propor(alvo, depois))
+	cx.add_child(bp)
+	var fim := HBoxContainer.new()
+	fim.alignment = BoxContainer.ALIGNMENT_CENTER
+	fim.add_theme_constant_override("separation", 24)
+	var nao := Estilo.botao("Cancelar", 38, 340)
+	nao.pressed.connect(func(): depois.call())
+	var sim := Estilo.botao("Propor", 38, 340)
+	sim.pressed.connect(func():
+		var r := Mo.propor_acordo(s, EU, {"para": alvo, "pacto": prop.pacto, "dar": {"moedas": prop.dou}, "receber": {"moedas": prop.peco}})
+		if r.has("erro"):
+			_aviso(r.erro); return
+		B.responder_pendentes(s, alvo)
+		_aviso(("%s aceitou o acordo." % nome) if r.acordo.estado == "aceite" else ("%s recusou." % nome))
+		prop = {"dou": 0, "peco": 0, "pacto": true}
+		_atualizar()
+		depois.call())
+	fim.add_child(nao); fim.add_child(sim)
+	cx.add_child(fim)
 
 func _botao_desenho(pai: Control, zona: Rect2, nome: String, acao: Callable) -> void:
 	var b := Button.new()
@@ -586,7 +629,7 @@ func _opcoes(n: Dictionary, p: String) -> Array:
 		r.append({"a": {"tipo": "explorar", "navio": n.id, "local": d}, "t": "Explorar %s" % def.nome, "d": "%s · %s" % [("custa " + ", ".join(custo)) if custo.size() else "grátis", premio], "saldo": -int(req.get("moedas", 0)), "falta": falta})
 	if n.casco < n.cascoMax:
 		var cr: int = 1 if p == "BF" else D.CUSTOS.reparar
-		r.append({"a": {"tipo": "reparar", "navio": n.id}, "t": "Reparar casco (%d de %d)" % [n.casco, n.cascoMax], "d": "−%d moedas" % cr, "saldo": -cr, "falta": ""})
+		r.append({"a": {"tipo": "reparar", "navio": n.id}, "t": "Reparar casco (%d de %d)" % [n.casco, n.cascoMax], "d": "−%d moedas" % cr, "saldo": -cr, "falta": "", "sala": "estaleiro"})
 	for alvo in s.navios:
 		if alvo.dono == EU or alvo.incapacitado or alvo.porto != p: continue
 		r.append({"a": {"tipo": "atacar", "navio": n.id, "alvoNavio": alvo.id}, "t": "Atacar %s" % Mo.nome_j(s, alvo.dono), "d": "só resulta se ele ficar neste porto", "saldo": 0, "falta": "há um pacto" if Mo._tem_pacto(s, EU, alvo.dono) else ""})
@@ -595,7 +638,7 @@ func _opcoes(n: Dictionary, p: String) -> Array:
 		if not lim[m]: continue
 		var def: Dictionary = D.CUSTOS.recrutar[m]
 		var cu: int = def.custo - (1 if p == "BF" and m != "tripulacao" else 0)
-		r.append({"a": {"tipo": "recrutar", "navio": n.id, "melhoria": m}, "t": def.nome, "d": "−%d moedas · %s" % [cu, def.desc], "saldo": -cu, "falta": ""})
+		r.append({"a": {"tipo": "recrutar", "navio": n.id, "melhoria": m}, "t": def.nome, "d": "−%d moedas · %s" % [cu, def.desc], "saldo": -cu, "falta": "", "sala": "estaleiro"})
 	return r
 
 func _abrir_porto(p: String) -> void:
@@ -604,8 +647,24 @@ func _abrir_porto(p: String) -> void:
 	var nv = Mo.navio(s, sel) if sel != "" else null
 	# com o navio a caminho deste porto abre o ecrã ilustrado do porto; senão, só um painel sobre o mapa
 	var dentro: bool = s.fase == "planeamento" and nv != null and plano.movimentos.get(nv.id, nv.porto) == p
-	var cx := _abrir_painel(porto.nome, Rect2(750, 20, 900, 900) if dentro else (Rect2(24, 96, 930, 722) if esquerda else Rect2(718, 90, 930, 624)), false, true)
+	if not dentro: sala_porto = ""
+	var est: bool = sala_porto == "estaleiro"
+	var cx := _abrir_painel(nv.nome if est else porto.nome, Rect2(960, 236, 690, 690) if est else (Rect2(750, 20, 900, 900) if dentro else (Rect2(24, 96, 930, 722) if esquerda else Rect2(718, 90, 930, 624))), false, not est)
 	painel_porto = p
+	if est:
+		var extra := _fundo("res://arte/ecras/05-estaleiro.webp")
+		var volta := Estilo.botao("Porto", 40, 250)
+		volta.position = Vector2(24, 24)
+		volta.pressed.connect(func(): sala_porto = ""; _abrir_porto(p))
+		extra.add_child(volta)
+		var moedas := Estilo.etiqueta("%d moedas" % _saldo_planeado(), 44)
+		moedas.size = Vector2(360, 60); moedas.position = Vector2(300, 44)
+		extra.add_child(moedas)
+		cx.add_child(_t("Casco %d/%d · Canhões %d · Tripulação %d · Porão %d" % [nv.casco, nv.cascoMax, nv.artilharia, nv.tripulacao, nv.capacidade], 22))
+		var lista := _opcoes(nv, p).filter(func(o): return o.get("sala") == "estaleiro")
+		if lista.is_empty(): cx.add_child(_t("O navio já tem tudo no máximo.", 26))
+		for o in lista: cx.add_child(_linha_acao(o, p))
+		return
 	if dentro: _fundo_porto()
 	var eu := _eu()
 	var procura := []
@@ -626,13 +685,18 @@ func _abrir_porto(p: String) -> void:
 		return
 	cx.add_child(_t("Ações de %s (%d de 2 escolhidas)" % [n.nome, plano.acoes.size()], 27, true))
 	# primeiro o que se pode fazer agora; o que está bloqueado fica no fim
-	var ops := _opcoes(n, p)
+	var todas := _opcoes(n, p)
+	var ops := todas.filter(func(o): return o.get("sala") != "estaleiro")
 	var livres := []; var presas := []
 	for o in ops:
 		var custo: int = int(o.preco) if o.has("max") else int(o.get("saldo", 0))
 		if _planeada(o.a) != null or (o.falta == "" and not (custo < 0 and -custo > _saldo_planeado())): livres.append(o)
 		else: presas.append(o)
 	for o in livres + presas: cx.add_child(_linha_acao(o, p))
+	if todas.size() > ops.size():
+		var be := Estilo.botao("Estaleiro: melhorar o navio", 34, 600)
+		be.pressed.connect(func(): sala_porto = "estaleiro"; _abrir_porto(p))
+		cx.add_child(be)
 	mercado.call()
 	_info_porto(cx, p)
 
@@ -754,7 +818,8 @@ func _abrir_arquipelago() -> void:
 
 func _abrir_intriga() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("Missão e intriga", Rect2(24, 96, 930, 722), false, true)
+	var cx := _abrir_painel("Missão e intriga", Rect2(440, 20, 1210, 900), false, true)
+	_fundo("res://arte/ecras/04-taberna.webp")
 	var eu := _eu()
 	var m: Dictionary = D.MISSOES[eu.missao]
 	cx.add_child(_t("Missão secreta: " + m.nome, 30, true))
@@ -782,6 +847,18 @@ func _abrir_intriga() -> void:
 					var nova := a.duplicate(); nova._saldo = -D.CUSTOS.espiar; plano.acoes.append(nova)
 				_atualizar(); _dica_planeamento(); _abrir_intriga())
 			cx.add_child(b)
+	if s.fase == "planeamento":
+		cx.add_child(_t("Propor um acordo", 30, true))
+		var linha := HBoxContainer.new()
+		linha.add_theme_constant_override("separation", 10)
+		for j in s.jogadores:
+			if j.id == EU: continue
+			var b := _botao_linha(j.nome, false, false)
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.pressed.connect(func(): _propor(j.id, _abrir_intriga))
+			linha.add_child(b)
+		cx.add_child(linha)
 	if eu.intel.size():
 		cx.add_child(_t("Informações", 30, true))
 		for i in eu.intel: cx.add_child(_t(i.texto, 23))
@@ -901,12 +978,18 @@ func _botao_linha(txt: String, escolhido: bool, apagado: bool) -> Button:
 
 func _aviso(txt: String) -> void:
 	if txt == "": return
-	var l := Estilo.etiqueta(txt, 30, Color("#fff2c4"))
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.size = Vector2(1100, 90); l.position = Vector2(286, 96); l.mouse_filter = MOUSE_FILTER_IGNORE
-	l.z_index = 50
+	var l := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.1, 0.05, 0.02, 0.88); sb.border_color = Color("#c98a2b")
+	sb.set_border_width_all(4); sb.set_corner_radius_all(22); sb.set_content_margin_all(16)
+	l.add_theme_stylebox_override("panel", sb)
+	var e := Estilo.etiqueta(Estilo.limpo(txt), 38, Color("#fff2c4"))
+	e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	e.custom_minimum_size = Vector2(1000, 0)
+	l.add_child(e)
+	l.position = Vector2(318, 110); l.mouse_filter = MOUSE_FILTER_IGNORE
 	palco.add_child(l)
 	var tw := create_tween()
-	tw.tween_interval(2.6)
+	tw.tween_interval(3.0)
 	tw.tween_property(l, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(l.queue_free)

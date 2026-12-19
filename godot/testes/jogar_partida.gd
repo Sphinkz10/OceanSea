@@ -71,6 +71,13 @@ func _init() -> void:
 						cena._abrir_frota(); await foto("5-frota")
 						cena._abrir_intriga(); await foto("6-intriga")
 						cena._abrir_arquipelago(); await foto("7-arquipelago")
+						cena.sala_porto = "estaleiro"; cena._abrir_porto(dest); await foto("7b-estaleiro")
+						cena.sala_porto = ""
+						cena._propor("b0", cena._fechar_painel); await foto("7c-propor")
+						for bt in botoes(cena.painel, []):
+							if bt.text == "Propor":
+								bt.pressed.emit(); break
+						await foto("7d-resposta")
 				cena._navegar()
 			"combate":
 				if cena.painel:
