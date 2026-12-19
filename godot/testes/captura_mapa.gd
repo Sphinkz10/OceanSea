@@ -14,6 +14,7 @@ func _init() -> void:
 	if a.size() > 1 and a[1] == "estaleiro":
 		c._tocar_porto("PR"); c.sala_porto = "estaleiro"; c._abrir_porto("PR")
 	if a.size() > 1 and a[1] == "taberna": c._abrir_intriga()
+	if a.size() > 1 and a[1] == "noite": c._mostrar_acontecimento()
 	if a.size() > 1 and a[1] == "acordo":
 		Mo.propor_acordo(s, "b0", {"para": "eu", "pacto": true, "dar": {"moedas": 1}, "texto": "Paz nesta ronda?"})
 		c._proxima_proposta()

@@ -438,7 +438,21 @@ func _entrar_fase() -> void:
 func _mostrar_acontecimento() -> void:
 	ocupado = true
 	_pos_dica("")
-	var cx := _abrir_painel("Ronda %d de %d" % [s.ronda, s.rondasTotal], Rect2(336, 170, 1000, 0), true, false)
+	var cx := _abrir_painel("Ronda %d de %d" % [s.ronda, s.rondasTotal], Rect2(336, 230, 1000, 0), false, false)
+	# a noite cai sobre o arquipélago: só o miolo do desenho, sem a interface pintada
+	for k in hud: hud[k].visible = false
+	var noite := AtlasTexture.new()
+	noite.atlas = load("res://arte/ecras/08-noite.webp")
+	noite.region = Rect2(345, 100, 1070, 602)
+	var ceu := TextureRect.new()
+	ceu.texture = noite
+	ceu.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ceu.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var fg := _folga()
+	ceu.position = -fg; ceu.size = REF + fg * 2
+	ceu.mouse_filter = MOUSE_FILTER_STOP
+	painel.add_child(ceu)
+	painel.move_child(ceu, 0)
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 24)
 	var ic := TextureRect.new()
@@ -935,8 +949,48 @@ func _linha_acao(o: Dictionary, p: String) -> Control:
 	if falta != "": texto += "\n(" + falta + ")"
 	var linha := HBoxContainer.new()
 	linha.add_theme_constant_override("separation", 8)
-	var b := _botao_linha(texto + ("\nEscolhida. Toca para tirar." if feita else ""), feita != null, falta != "" and not feita)
+	var apagado: bool = falta != "" and not feita
+	var b := _botao_linha(texto + ("\nEscolhida. Toca para tirar." if feita else ""), feita != null, apagado)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	# cartão: ícone, nome e custo; o texto do botão fica invisível (serve só aos testes)
+	b.custom_minimum_size = Vector2(0, 132)
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	b.clip_text = true
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(c, Color(0, 0, 0, 0))
+	var dentro := HBoxContainer.new()
+	dentro.set_anchors_preset(PRESET_FULL_RECT)
+	dentro.offset_left = 14; dentro.offset_right = -14; dentro.offset_top = 8; dentro.offset_bottom = -8
+	dentro.add_theme_constant_override("separation", 16)
+	dentro.mouse_filter = MOUSE_FILTER_IGNORE
+	var ic := _icone(_icone_acao(a), 96)
+	ic.size_flags_vertical = SIZE_SHRINK_CENTER
+	if apagado: ic.modulate = Color(1, 1, 1, 0.45)
+	dentro.add_child(ic)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	var cor := Estilo.CREME if not apagado else Color(0.88, 0.84, 0.76)
+	var tit := _t(o.t + ((" ×%d" % q) if com_qtd else ""), 26, true, cor)
+	tit.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tit.clip_text = true
+	tit.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(tit)
+	var sub: String = ("%s%d moedas" % ["+" if saldo >= 0 else "−", absi(saldo)]) if com_qtd else str(o.get("d", ""))
+	if feita: sub = "Escolhida · toca para tirar"
+	elif falta != "": sub = "Não dá: " + falta
+	var st := _t(sub, 21, false, Color("#ffe27a") if not apagado and not feita else cor)
+	st.autowrap_mode = TextServer.AUTOWRAP_OFF
+	st.clip_text = true
+	st.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(st)
+	dentro.add_child(col)
+	if feita:
+		var certo := _icone("icone_sim", 64)
+		certo.size_flags_vertical = SIZE_SHRINK_CENTER
+		dentro.add_child(certo)
+	b.add_child(dentro)
 	b.pressed.connect(func():
 		if feita: plano.acoes.erase(feita)
 		elif falta != "": return
@@ -952,12 +1006,24 @@ func _linha_acao(o: Dictionary, p: String) -> Control:
 	if com_qtd and not feita and o.max > 1:
 		for passo in [-1, 1]:
 			var bq := _botao_linha("−" if passo < 0 else "+", false, false)
-			bq.custom_minimum_size = Vector2(92, 92)
+			bq.custom_minimum_size = Vector2(104, 132)
 			bq.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			bq.pressed.connect(func():
 				qtds[k] = clampi(q + passo, 1, o.max); _abrir_porto(p))
 			linha.add_child(bq)
 	return linha
+
+func _icone_acao(a: Dictionary) -> String:
+	match a.tipo:
+		"comprar", "vender": return D.MERCADORIAS[a.merc].icone
+		"contrato": return "icone_pergaminho"
+		"influenciar": return "icone_coroa"
+		"investir": return "icone_armazem"
+		"explorar": return "icone_mapa"
+		"reparar": return "icone_martelo"
+		"atacar": return "icone_raio"
+		"recrutar": return {"navio": "icone_vela", "artilharia": "icone_raio", "casco": "icone_ancora", "tripulacao": "icone_caneca", "porao": "icone_carga"}.get(a.melhoria, "icone_estaleiro")
+	return "icone_estrela"
 
 # ---------- painéis de informação ----------
 func _abrir_pausa() -> void:
