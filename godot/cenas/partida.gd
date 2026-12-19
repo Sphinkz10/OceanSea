@@ -15,12 +15,12 @@ const ILHA := {
 	"TO": Vector2(1065, 345), "IC": Vector2(1420, 195), "IE": Vector2(1330, 650), "IP": Vector2(985, 810), "IN": Vector2(1612, 280),
 }
 const ANCORA := {
-	"SC": Vector2(590, 255), "BF": Vector2(190, 445), "SB": Vector2(430, 775), "PR": Vector2(885, 545),
+	"SC": Vector2(590, 255), "BF": Vector2(175, 475), "SB": Vector2(600, 705), "PR": Vector2(885, 545),
 	"TO": Vector2(1160, 420), "IC": Vector2(1250, 300), "IE": Vector2(1165, 575), "IP": Vector2(835, 790), "IN": Vector2(1545, 365),
 }
 const ETIQUETA := {
-	"SC": Vector2(400, 232), "BF": Vector2(250, 345), "SB": Vector2(300, 725), "PR": Vector2(740, 300),
-	"TO": Vector2(1075, 300), "IC": Vector2(1400, 285), "IE": Vector2(1330, 760), "IP": Vector2(1010, 742), "IN": Vector2(1590, 240),
+	"SC": Vector2(400, 232), "BF": Vector2(250, 345), "SB": Vector2(300, 545), "PR": Vector2(740, 300),
+	"TO": Vector2(1085, 298), "IC": Vector2(1375, 292), "IE": Vector2(1375, 775), "IP": Vector2(975, 736), "IN": Vector2(1530, 232),
 }
 const PESO := {"contrato": 0, "vender": 1, "influenciar": 2, "comprar": 3, "investir": 4}
 
@@ -48,8 +48,10 @@ func _ready() -> void:
 
 # ---------- construção ----------
 func _construir() -> void:
-	var fundo := ColorRect.new()
-	fundo.color = Color("#0b2a52")
+	var fundo := TextureRect.new()
+	fundo.texture = load("res://arte/ecras/mapa-fundo.webp")
+	fundo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fundo.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(fundo)
 	palco = Control.new()
@@ -68,10 +70,10 @@ func _construir() -> void:
 	rotas.draw.connect(_desenhar_rotas)
 	palco.add_child(rotas)
 	for p in D.PORTOS:
-		var e := Estilo.etiqueta(D.PORTOS[p].nome, 34)
+		var e := Estilo.etiqueta(D.PORTOS[p].nome, 40)
 		e.mouse_filter = MOUSE_FILTER_IGNORE
-		e.size = Vector2(360, 46)
-		e.position = ETIQUETA[p] - Vector2(180, 23)
+		e.size = Vector2(420, 54)
+		e.position = ETIQUETA[p] - Vector2(210, 27)
 		palco.add_child(e)
 		lbl["porto_" + p] = e
 	camada_navios = Control.new()
@@ -79,15 +81,15 @@ func _construir() -> void:
 	camada_navios.mouse_filter = MOUSE_FILTER_IGNORE
 	palco.add_child(camada_navios)
 	# barra de recursos (números por cima da barra do desenho)
-	lbl.moedas = _num(Vector2(262, 55), 34)
+	lbl.moedas = _num(Vector2(262, 55), 38)
 	var estrela := TextureRect.new()
 	estrela.texture = load("res://arte/icones/icone_estrela.webp")
 	estrela.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	estrela.size = Vector2(52, 52); estrela.position = Vector2(362, 29); estrela.mouse_filter = MOUSE_FILTER_IGNORE
 	palco.add_child(estrela)
-	lbl.pl = _num(Vector2(420, 55), 34)
-	lbl.carga = _num(Vector2(572, 55), 34)
-	lbl.ronda = Estilo.etiqueta("", 30)
+	lbl.pl = _num(Vector2(418, 55), 38)
+	lbl.carga = _num(Vector2(570, 55), 38)
+	lbl.ronda = Estilo.etiqueta("", 36)
 	lbl.ronda.size = Vector2(110, 44); lbl.ronda.position = Vector2(1523, 25); lbl.ronda.mouse_filter = MOUSE_FILTER_IGNORE
 	palco.add_child(lbl.ronda)
 	# botões do desenho
@@ -100,10 +102,10 @@ func _construir() -> void:
 	fichas = HBoxContainer.new()
 	fichas.alignment = BoxContainer.ALIGNMENT_CENTER
 	fichas.add_theme_constant_override("separation", 12)
-	fichas.size = Vector2(900, 60); fichas.position = Vector2(480, 838)
+	fichas.size = Vector2(860, 70); fichas.position = Vector2(470, 814)
 	palco.add_child(fichas)
-	dica = Estilo.etiqueta("", 32)
-	dica.size = Vector2(900, 40); dica.position = Vector2(480, 896); dica.mouse_filter = MOUSE_FILTER_IGNORE
+	dica = Estilo.etiqueta("", 36)
+	dica.size = Vector2(860, 48); dica.position = Vector2(470, 890); dica.mouse_filter = MOUSE_FILTER_IGNORE
 	palco.add_child(dica)
 
 func _num(pos: Vector2, tam: int) -> Label:
@@ -124,10 +126,7 @@ func _zona(centro: Vector2, raio: float, acao: Callable) -> void:
 	palco.add_child(b)
 
 func _ajustar() -> void:
-	var ecra := get_viewport_rect().size
-	var e := minf(ecra.x / REF.x, ecra.y / REF.y)
-	palco.scale = Vector2(e, e)
-	palco.position = (ecra - REF * e) / 2
+	Estilo.ajustar(palco, get_viewport_rect().size, REF)
 
 # ---------- estado visível ----------
 func _eu() -> Dictionary: return Mo.jog(s, EU)
@@ -135,7 +134,7 @@ func _eu() -> Dictionary: return Mo.jog(s, EU)
 func _atualizar() -> void:
 	var eu := _eu()
 	lbl.moedas.text = str(eu.dinheiro) if not eu.divida else "%d (−%d)" % [eu.dinheiro, eu.divida]
-	lbl.pl.text = "%d PL" % Mo.pontuacao(s, eu).total
+	lbl.pl.text = "%d" % Mo.pontuacao(s, eu).total
 	var c := 0
 	var cap := 0
 	for n in Mo.navios_de(s, EU):
@@ -368,11 +367,11 @@ func _iniciar_planeamento() -> void:
 func _dica_planeamento() -> void:
 	if s.fase != "planeamento": return
 	if sel == "":
-		dica.text = "Navio a recuperar. Toca em Navegar."
+		dica.text = "Navio a recuperar: toca em Navegar."
 	elif plano.acoes.is_empty() and plano.movimentos.is_empty():
-		dica.text = "Toca num porto com anel para escolher o destino."
+		dica.text = "Toca num porto com anel para ir para lá."
 	elif plano.acoes.size() < 2:
-		dica.text = "Escolhe até 2 ações. Depois toca em Navegar."
+		dica.text = "Escolhe até 2 ações e toca em Navegar."
 	else:
 		dica.text = "Ordens prontas. Toca em Navegar."
 
@@ -381,7 +380,7 @@ func _atualizar_fichas() -> void:
 	if s.fase != "planeamento": return
 	for a in plano.acoes:
 		var b := Estilo.botao(Estilo.limpo(Mo.descrever_acao(s, a)) + "  ×", 28, 0)
-		b.custom_minimum_size = Vector2(0, 54)
+		b.custom_minimum_size = Vector2(0, 68)
 		b.pressed.connect(func():
 			plano.acoes.erase(a); _atualizar(); _dica_planeamento()
 			if painel_porto != "": _abrir_porto(painel_porto))
@@ -555,15 +554,36 @@ func _opcoes(n: Dictionary, p: String) -> Array:
 func _abrir_porto(p: String) -> void:
 	var porto: Dictionary = D.PORTOS[p]
 	var esquerda: bool = ILHA[p].x > 836
-	var cx := _abrir_painel(porto.nome, Rect2(30, 104, 820, 700) if esquerda else Rect2(822, 104, 820, 596), false, true)
+	var cx := _abrir_painel(porto.nome, Rect2(24, 96, 930, 722) if esquerda else Rect2(718, 90, 930, 624), false, true)
 	painel_porto = p
 	var eu := _eu()
 	var procura := []
 	for m in porto.procura:
 		var rest := Mo.procura_restante(s, p, m)
 		procura.append("%s %d%s" % [Mo.nome_m(m), Mo.preco_venda(s, p, m), "" if rest >= 4 else " (×%d)" % rest])
-	cx.add_child(_t("%s · vende %s a %d (há %d)" % [porto.tipo, Mo.nome_m(porto.produz), D.MERCADORIAS[porto.produz].origem, s.mercado[p].stock], 25, true))
-	cx.add_child(_t("Compra: " + " · ".join(procura), 25))
+	var mercado := func():
+		cx.add_child(_t("%s · vende %s a %d (há %d)" % [porto.tipo, Mo.nome_m(porto.produz), D.MERCADORIAS[porto.produz].origem, s.mercado[p].stock], 25, true))
+		cx.add_child(_t("Compra: " + " · ".join(procura), 25))
+	var n = Mo.navio(s, sel) if sel != "" else null
+	if not (s.fase == "planeamento" and n != null and plano.movimentos.get(n.id, n.porto) == p): mercado.call()
+	if s.fase != "planeamento" or n == null:
+		_info_porto(cx, p); return
+	var dest: String = plano.movimentos.get(n.id, n.porto)
+	if dest != p:
+		cx.add_child(_t("O teu navio não vai para aqui nesta ronda (só alcança portos vizinhos)." if not (p == n.porto or p in Mo.vizinhos()[n.porto]) else "Toca outra vez na ilha para vir para aqui.", 24))
+		_info_porto(cx, p)
+		return
+	cx.add_child(_t("Ações de %s (%d de 2 escolhidas)" % [n.nome, plano.acoes.size()], 27, true))
+	# primeiro o que se pode fazer agora; o que está bloqueado fica no fim
+	var ops := _opcoes(n, p)
+	for o in ops:
+		if o.falta == "" or _planeada(o.a) != null: cx.add_child(_linha_acao(o, p))
+	for o in ops:
+		if o.falta != "" and _planeada(o.a) == null: cx.add_child(_linha_acao(o, p))
+	mercado.call()
+	_info_porto(cx, p)
+
+func _info_porto(cx: VBoxContainer, p: String) -> void:
 	var lid = Mo.lideres(s)[p]
 	var quem := []
 	for j in s.jogadores:
@@ -573,14 +593,6 @@ func _abrir_porto(p: String) -> void:
 	for nv in s.navios:
 		if nv.porto == p and nv.dono != EU: aqui.append(Mo.nome_j(s, nv.dono))
 	if aqui.size(): cx.add_child(_t("Navios rivais aqui: " + ", ".join(aqui), 23))
-	var n = Mo.navio(s, sel) if sel != "" else null
-	if s.fase != "planeamento" or n == null: return
-	var dest: String = plano.movimentos.get(n.id, n.porto)
-	if dest != p:
-		cx.add_child(_t("O teu navio não vai para aqui nesta ronda (só alcança portos vizinhos)." if not (p == n.porto or p in Mo.vizinhos()[n.porto]) else "Toca outra vez na ilha para vir para aqui.", 24))
-		return
-	cx.add_child(_t("Ações de %s (%d de 2 escolhidas)" % [n.nome, plano.acoes.size()], 27, true))
-	for o in _opcoes(n, p): cx.add_child(_linha_acao(o, p))
 
 func _linha_acao(o: Dictionary, p: String) -> Control:
 	var a: Dictionary = o.a
@@ -617,7 +629,7 @@ func _linha_acao(o: Dictionary, p: String) -> Control:
 	if com_qtd and not feita and o.max > 1:
 		for passo in [-1, 1]:
 			var bq := _botao_linha("−" if passo < 0 else "+", false, false)
-			bq.custom_minimum_size = Vector2(78, 78)
+			bq.custom_minimum_size = Vector2(92, 92)
 			bq.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			bq.pressed.connect(func():
 				qtds[k] = clampi(q + passo, 1, o.max); _abrir_porto(p))
@@ -627,7 +639,7 @@ func _linha_acao(o: Dictionary, p: String) -> Control:
 # ---------- painéis de informação ----------
 func _abrir_pausa() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("Pausa", Rect2(386, 220, 900, 0), true, true)
+	var cx := _abrir_painel("Pausa", Rect2(336, 200, 1000, 0), true, true)
 	cx.add_child(_t("A partida fica guardada no início de cada ronda.", 28))
 	var b := Estilo.botao("Voltar ao menu", 34, 440)
 	b.pressed.connect(func(): get_tree().change_scene_to_file("res://cenas/menu.tscn"))
@@ -635,7 +647,7 @@ func _abrir_pausa() -> void:
 
 func _abrir_frota() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("A tua frota", Rect2(30, 104, 820, 700), false, true)
+	var cx := _abrir_painel("A tua frota", Rect2(24, 96, 930, 722), false, true)
 	var eu := _eu()
 	for n in Mo.navios_de(s, EU):
 		cx.add_child(_t("%s em %s%s" % [n.nome, Mo.nome_p(n.porto), " (a recuperar)" if n.incapacitado else ""], 30, true))
@@ -653,7 +665,7 @@ func _abrir_frota() -> void:
 
 func _abrir_arquipelago() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("Arquipélago", Rect2(30, 104, 820, 700), false, true)
+	var cx := _abrir_painel("Arquipélago", Rect2(24, 96, 930, 722), false, true)
 	cx.add_child(_t("Contratos públicos", 30, true))
 	for id in s.contratosVisiveis:
 		var c = Mo.contrato_def(id)
@@ -670,7 +682,7 @@ func _abrir_arquipelago() -> void:
 
 func _abrir_intriga() -> void:
 	if ocupado: return
-	var cx := _abrir_painel("Missão e intriga", Rect2(30, 104, 820, 700), false, true)
+	var cx := _abrir_painel("Missão e intriga", Rect2(24, 96, 930, 722), false, true)
 	var eu := _eu()
 	var m: Dictionary = D.MISSOES[eu.missao]
 	cx.add_child(_t("Missão secreta: " + m.nome, 30, true))
@@ -715,7 +727,7 @@ func _jogar_carta(carta: String, alvo = null) -> void:
 			for n in Mo.navios_de(s, EU): opcoes.append([n.id, "%s em %s" % [n.nome, Mo.nome_p(n.porto)]])
 		if opcoes.size() == 1: alvo = opcoes[0][0]
 		else:
-			var cx := _abrir_painel(def.nome, Rect2(386, 160, 900, 0), true, true)
+			var cx := _abrir_painel(def.nome, Rect2(336, 120, 1000, 0), true, true)
 			cx.add_child(_t("Escolhe o alvo:", 28))
 			for o in opcoes:
 				var b := _botao_linha(o[1], false, false)
@@ -756,12 +768,12 @@ func _abrir_painel(titulo: String, zona: Rect2, modal: bool, fechar: bool) -> VB
 	v.add_theme_constant_override("separation", 12)
 	moldura.add_child(v)
 	var topo := HBoxContainer.new()
-	var t := Estilo.etiqueta(titulo, 46)
+	var t := Estilo.etiqueta(titulo, 52)
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
 	topo.add_child(t)
 	if fechar:
 		var x := _botao_linha("×", false, false)
-		x.custom_minimum_size = Vector2(78, 70)
+		x.custom_minimum_size = Vector2(92, 80)
 		x.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		x.pressed.connect(_fechar_painel)
 		topo.add_child(x)
@@ -788,7 +800,7 @@ func _t(txt: String, tam := 28, forte := false, cor := Estilo.TINTA) -> Label:
 	var l := Label.new()
 	l.text = Estilo.limpo(txt)
 	l.add_theme_font_override("font", Estilo.titulo() if forte else Estilo.texto())
-	l.add_theme_font_size_override("font_size", int(tam * 1.3))
+	l.add_theme_font_size_override("font_size", int(tam * 1.5))
 	l.add_theme_color_override("font_color", cor)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -800,9 +812,9 @@ func _botao_linha(txt: String, escolhido: bool, apagado: bool) -> Button:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.focus_mode = FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 78)
+	b.custom_minimum_size = Vector2(0, 92)
 	b.add_theme_font_override("font", Estilo.texto())
-	b.add_theme_font_size_override("font_size", 32)
+	b.add_theme_font_size_override("font_size", 38)
 	var cor_txt := Estilo.CREME if not apagado else Color(0.85, 0.8, 0.72)
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(c, cor_txt)
 	var base := Color("#2f6b3a") if escolhido else (Color("#8a7a6c") if apagado else Color("#7a3418"))

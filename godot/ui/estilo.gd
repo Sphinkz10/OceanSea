@@ -58,10 +58,11 @@ static func placa(textura: Texture2D, txt := "", tamanho := 44) -> TextureButton
 static func botao(txt: String, tamanho := 40, largura := 420) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(largura, 96)
+	b.custom_minimum_size = Vector2(largura, 112)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.add_theme_font_override("font", titulo())
-	b.add_theme_font_size_override("font_size", tamanho)
+	b.add_theme_font_size_override("font_size", int(tamanho * 1.2))
+	b.focus_mode = Control.FOCUS_NONE
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(c, CREME)
 	b.add_theme_color_override("font_disabled_color", Color(0.75, 0.7, 0.62))
 	b.add_theme_color_override("font_outline_color", CONTORNO)
@@ -80,3 +81,22 @@ static func botao(txt: String, tamanho := 40, largura := 420) -> Button:
 # As letras do jogo não têm setas nem vistos: troca-os por palavras antes de mostrar.
 static func limpo(txt: String) -> String:
 	return txt.replace(" → ", " para ").replace(" ↔ ", " – ").replace("→", "para").replace("↔", "–")
+
+# Ajusta o palco (desenho 16:9) ao ecrã. Com o telemóvel ao alto, roda o jogo 90 graus
+# para se jogar sempre deitado, mesmo com a rotação automática desligada.
+static func ajustar(palco: Control, ecra: Vector2, ref: Vector2) -> void:
+	if ecra.y > ecra.x * 1.05:
+		var e := minf(ecra.y / ref.x, ecra.x / ref.y)
+		palco.rotation = PI / 2
+		palco.scale = Vector2(e, e)
+		palco.position = Vector2((ecra.x + ref.y * e) / 2, (ecra.y - ref.x * e) / 2)
+	else:
+		var e := minf(ecra.x / ref.x, ecra.y / ref.y)
+		palco.rotation = 0
+		palco.scale = Vector2(e, e)
+		palco.position = (ecra - ref * e) / 2
+
+# No telemóvel, pede ecrã inteiro e tenta prender a orientação deitada (só funciona dentro de um toque).
+static func ecra_inteiro() -> void:
+	if not OS.has_feature("web") or not DisplayServer.is_touchscreen_available(): return
+	JavaScriptBridge.eval("(function(){var d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen){d.requestFullscreen().then(function(){if(screen.orientation&&screen.orientation.lock){screen.orientation.lock('landscape').catch(function(){});}}).catch(function(){});}})()", true)

@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1797686670|2843813';
+const CACHE_VERSION = '1797687563|2532235';
 /** @type {string} */
 const CACHE_PREFIX = 'Sol das Caraíbas-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;

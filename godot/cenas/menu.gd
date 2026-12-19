@@ -47,10 +47,7 @@ func _ready() -> void:
 	_atualizar_continuar()
 
 func _ajustar() -> void:
-	var ecra := get_viewport_rect().size
-	var e := minf(ecra.x / REF.x, ecra.y / REF.y)
-	palco.scale = Vector2(e, e)
-	palco.position = (ecra - REF * e) / 2
+	Estilo.ajustar(palco, get_viewport_rect().size, REF)
 
 func _atualizar_continuar() -> void:
 	var tem := Guardar.existe()
@@ -59,6 +56,7 @@ func _atualizar_continuar() -> void:
 
 # ---------- ações ----------
 func _continuar() -> void:
+	Estilo.ecra_inteiro()
 	var s = Guardar.carregar()
 	if s == null:
 		_atualizar_continuar(); return
@@ -66,13 +64,14 @@ func _continuar() -> void:
 	get_tree().change_scene_to_file("res://cenas/partida.tscn")
 
 func _abrir_nova() -> void:
+	Estilo.ecra_inteiro()
 	var caixa := _abrir_painel("Nova partida")
 	caixa.add_child(_texto("Jogas sozinho contra capitães rivais.\nQuantos adversários?"))
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_CENTER
 	linha.add_theme_constant_override("separation", 28)
-	var num := Estilo.etiqueta(str(adversarios), 84, Estilo.OURO)
-	num.custom_minimum_size = Vector2(120, 0)
+	var num := Estilo.etiqueta(str(adversarios), 110, Estilo.OURO)
+	num.custom_minimum_size = Vector2(160, 0)
 	var menos := _redondo("−")
 	var mais := _redondo("+")
 	menos.pressed.connect(func():
@@ -81,8 +80,8 @@ func _abrir_nova() -> void:
 		adversarios = mini(5, adversarios + 1); num.text = str(adversarios))
 	linha.add_child(menos); linha.add_child(num); linha.add_child(mais)
 	caixa.add_child(linha)
-	if Guardar.existe(): caixa.add_child(_texto("A partida guardada será substituída.", 26))
-	var ir := Estilo.botao("Zarpar")
+	if Guardar.existe(): caixa.add_child(_texto("A partida guardada será substituída.", 36))
+	var ir := Estilo.botao("Zarpar", 46, 520)
 	ir.pressed.connect(_nova_partida)
 	caixa.add_child(ir)
 
@@ -90,7 +89,12 @@ func _nova_partida() -> void:
 	var jogadores := [{"id": "eu", "nome": "Tu", "companhia": "escuna"}]
 	var nomes := ["Brás", "Mara", "Duarte", "Rita", "Tomé"]
 	for i in adversarios: jogadores.append({"id": "b" + str(i), "nome": nomes[i], "bot": true})
-	var s := Mo.criar_partida(jogadores)
+	var semente := -1
+	if OS.has_feature("web"):
+		# ?semente=N no endereço repete sempre a mesma partida (para testes)
+		var v = JavaScriptBridge.eval("new URLSearchParams(location.search).get('semente') || ''", true)
+		if str(v).is_valid_int(): semente = int(str(v))
+	var s := Mo.criar_partida(jogadores, semente)
 	Mo.iniciar_ronda(s)
 	Guardar.gravar(s)
 	Sessao.estado = s
@@ -99,27 +103,27 @@ func _nova_partida() -> void:
 func _abrir_opcoes() -> void:
 	var caixa := _abrir_painel("Opções")
 	caixa.add_child(_texto("Som e música: ainda não existem (fase F6 do roadmap)."))
-	var apagar := Estilo.botao("Apagar partida", 36)
+	var apagar := Estilo.botao("Apagar partida", 40, 520)
 	apagar.disabled = not Guardar.existe()
 	apagar.pressed.connect(func():
 		Guardar.apagar(); _atualizar_continuar(); _fechar_painel())
 	caixa.add_child(apagar)
-	caixa.add_child(_texto("Sol das Caraíbas · regras V2.1 · Godot %s" % Engine.get_version_info().string.get_slice(" ", 0), 22))
+	caixa.add_child(_texto("Sol das Caraíbas · regras V2.1 · Godot %s" % Engine.get_version_info().string.get_slice(" ", 0), 30))
 
 # ---------- painel sobre o menu ----------
 func _abrir_painel(titulo: String) -> VBoxContainer:
 	_fechar_painel()
 	painel = Control.new()
-	painel.set_anchors_preset(PRESET_FULL_RECT)
-	add_child(painel)
+	painel.size = REF
+	palco.add_child(painel)
 	var veu := ColorRect.new()
 	veu.color = Color(0.03, 0.08, 0.16, 0.72)
-	veu.set_anchors_preset(PRESET_FULL_RECT)
+	veu.position = Vector2(-2000, -1000); veu.size = Vector2(5672, 2941)
 	veu.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed: _fechar_painel())
 	painel.add_child(veu)
 	var centro := CenterContainer.new()
-	centro.set_anchors_preset(PRESET_FULL_RECT)
+	centro.size = REF
 	centro.mouse_filter = MOUSE_FILTER_IGNORE
 	painel.add_child(centro)
 	var moldura := PanelContainer.new()
@@ -131,13 +135,13 @@ func _abrir_painel(titulo: String) -> VBoxContainer:
 	sb.set_content_margin_all(34)
 	sb.shadow_color = Color(0, 0, 0, 0.5); sb.shadow_size = 18
 	moldura.add_theme_stylebox_override("panel", sb)
-	moldura.custom_minimum_size = Vector2(700, 0)
+	moldura.custom_minimum_size = Vector2(1000, 0)
 	centro.add_child(moldura)
 	var caixa := VBoxContainer.new()
 	caixa.add_theme_constant_override("separation", 22)
 	moldura.add_child(caixa)
 	var topo := HBoxContainer.new()
-	var t := Estilo.etiqueta(titulo, 52)
+	var t := Estilo.etiqueta(titulo, 66)
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
 	var x := _redondo("×")
 	x.pressed.connect(_fechar_painel)
@@ -149,7 +153,7 @@ func _fechar_painel() -> void:
 	if painel and is_instance_valid(painel): painel.queue_free()
 	painel = null
 
-func _texto(txt: String, tamanho := 30) -> Label:
+func _texto(txt: String, tamanho := 42) -> Label:
 	var l := Label.new()
 	l.text = txt
 	l.add_theme_font_override("font", Estilo.texto())
@@ -162,14 +166,14 @@ func _texto(txt: String, tamanho := 30) -> Label:
 func _redondo(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(84, 84)
+	b.custom_minimum_size = Vector2(120, 120)
 	b.size_flags_vertical = SIZE_SHRINK_CENTER
 	b.add_theme_font_override("font", Estilo.titulo())
-	b.add_theme_font_size_override("font_size", 50)
+	b.add_theme_font_size_override("font_size", 70)
 	b.add_theme_color_override("font_color", Estilo.CREME)
 	for estado in ["normal", "hover", "pressed", "focus"]:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color("#7a3418") if estado != "pressed" else Color("#5a2410")
-		sb.border_color = Color("#e0a63a"); sb.set_border_width_all(5); sb.set_corner_radius_all(42)
+		sb.border_color = Color("#e0a63a"); sb.set_border_width_all(5); sb.set_corner_radius_all(60)
 		b.add_theme_stylebox_override(estado, sb)
 	return b
