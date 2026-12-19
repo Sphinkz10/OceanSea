@@ -1,0 +1,14 @@
+{
+  "name": "sol-das-caraibas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sol das Caraíbas — jogo multijogador de estratégia, comércio e pirataria (regras V2.1).",
+  "scripts": {
+    "start": "node server/servidor.js",
+    "simular": "node sim/simular.js",
+    "test": "node --test test/motor.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "^8.18.0", "qrcode": "^1.5.4" }
+}

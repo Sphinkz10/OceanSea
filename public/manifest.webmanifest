@@ -1,0 +1,10 @@
+{
+  "name": "Sol das Caraíbas",
+  "short_name": "Sol",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#082958",
+  "theme_color": "#082958",
+  "lang": "pt-PT",
+  "icons": [{ "src": "/assets/icones/icone_sol.webp", "sizes": "256x256", "type": "image/webp" }]
+}
