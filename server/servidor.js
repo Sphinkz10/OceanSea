@@ -57,13 +57,15 @@ function infoSala(sala, ws) {
     codigo: sala.codigo, perfil: sala.perfil, prazo: sala.prazo, agora: Date.now(), admin: ws.admin === true,
     lobby: sala.lobby.map((j) => ({ id: j.id, nome: j.nome, companhia: j.companhia, bot: j.bot, ligado: [...sala.clientes].some((c) => c.jogadorId === j.id) })),
     rascunhoGuardado: ws.jogadorId ? !!sala.rascunhos[ws.jogadorId] : false,
-    rondas: sala.rondas,
+    rondas: sala.rondas, emJogo: !!sala.estado, euId: ws.jogadorId || null,
   };
 }
 
 function difundir(sala) {
   sala.atividade = Date.now();
   for (const ws of sala.clientes) {
+    // o cliente Godot recebe o estado (sem os segredos dos outros) e desenha-o com as regras que já tem
+    if (ws.completo) { enviar(ws, { t: 'estado', sala: infoSala(sala, ws), estado: sala.estado && ws.jogadorId ? M.estadoPara(sala.estado, ws.jogadorId) : null }); continue; }
     let vista = null;
     if (sala.estado) vista = ws.jogadorId ? M.vistaJogador(sala.estado, ws.jogadorId) : M.vistaPublica(sala.estado);
     enviar(ws, { t: 'estado', sala: infoSala(sala, ws), vista, rascunho: ws.jogadorId ? sala.rascunhos[ws.jogadorId] || null : null });
@@ -152,6 +154,7 @@ function tratar(ws, msg) {
   const exigirSala = () => { if (!sala) throw new Error('Não estás numa sala.'); return sala; };
   const exigirAdmin = () => { exigirSala(); if (!ws.admin) throw new Error('Só o anfitrião pode fazer isso.'); };
   const exigirJogo = () => { exigirSala(); if (!sala.estado) throw new Error('A partida ainda não começou.'); if (!ws.jogadorId) throw new Error('Estás a ver como ecrã.'); return sala.estado; };
+  if (msg.cliente === 'godot') ws.completo = true;
   switch (msg.t) {
     case 'criar': {
       const nova = criarSala(); entrarSala(ws, nova); ws.admin = true;

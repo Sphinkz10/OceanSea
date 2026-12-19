@@ -8,7 +8,16 @@ const B = preload("res://regras/bots.gd")
 const D = preload("res://regras/dados.gd")
 
 const REF := Vector2(1672, 941)
-const EU := "eu"
+var EU := "eu"
+# Jogo em rede: o servidor manda o estado e o telemóvel só envia as decisões.
+var rede: Rede = null
+var fase_vista := ""
+var ecra_rede := ""
+var enviado := false
+var religar := false
+var texto_dica := ""
+var tique := 0.0
+var rascunho := ""
 # Centro de cada ilha no desenho e ponto de ancoragem (mar junto à ilha).
 const ILHA := {
 	"SC": Vector2(400, 165), "BF": Vector2(245, 275), "SB": Vector2(320, 640), "PR": Vector2(760, 395),
@@ -47,6 +56,12 @@ var ocupado := false          # durante animações e ecrãs modais de fase
 
 func _ready() -> void:
 	s = Sessao.estado
+	if Sessao.rede and is_instance_valid(Sessao.rede) and not Sessao.rede.fechar and Sessao.rede.codigo != "":
+		rede = Sessao.rede
+		EU = rede.jogador_id
+		rede.mensagem.connect(_da_rede)
+		rede.ligacao.connect(_da_ligacao)
+		fase_vista = "%d:%s" % [s.ronda, s.fase]
 	_carregar_dicas()
 	_construir()
 	get_viewport().size_changed.connect(_ajustar)
@@ -425,7 +440,151 @@ func _tocar_porto(porto: String) -> void:
 	_abrir_porto(porto)
 
 # ---------- fases ----------
+func _exit_tree() -> void:
+	if rede and is_instance_valid(rede):
+		if rede.mensagem.is_connected(_da_rede): rede.mensagem.disconnect(_da_rede)
+		if rede.ligacao.is_connected(_da_ligacao): rede.ligacao.disconnect(_da_ligacao)
+
+# ---------- jogo em rede ----------
+func _mandar(m: Dictionary) -> bool:
+	if not rede.ligada:
+		_aviso("Sem ligação. A tentar ligar de novo…"); return false
+	rede.enviar(m); return true
+
+func _da_ligacao(ativa: bool) -> void:
+	if ativa: religar = true
+	else: _aviso("Sem ligação. A tentar ligar de novo…")
+
+func _da_rede(m: Dictionary) -> void:
+	match str(m.get("t", "")):
+		"erro":
+			_aviso(str(m.get("msg", "")))
+			if enviado and s.fase == "planeamento":
+				enviado = false; ocupado = false; _atualizar(); _dica_planeamento()
+		"aviso":
+			var v = m.get("msg")
+			_aviso(str(v.get("msg", "")) if v is Dictionary else str(v))
+		"estado":
+			if not (m.get("estado") is Dictionary):
+				# o anfitrião fechou a partida
+				get_tree().change_scene_to_file("res://cenas/menu.tscn"); return
+			var antes := s
+			s = m.estado
+			Sessao.estado = s
+			_notar_acordos(antes)
+			var chave := "%d:%s" % [s.ronda, s.fase]
+			var mesma := chave == fase_vista
+			# ao voltar a ligar, só não se mexe em ordens que ainda estão a ser escolhidas
+			var a_planear: bool = s.fase == "planeamento" and not enviado and not s.ordens.has(EU)
+			if mesma and not (religar and not a_planear): _mesma_fase()
+			else:
+				fase_vista = chave
+				_fase_rede(mesma)
+			religar = false
+
+func _notar_acordos(antes: Dictionary) -> void:
+	for a in s.acordos:
+		if a.de != EU or a.estado == "pendente": continue
+		for b in antes.acordos:
+			if b.id == a.id and b.estado == "pendente":
+				_aviso(("%s aceitou o acordo." if a.estado == "aceite" else "%s recusou o acordo.") % Mo.nome_j(s, a.para))
+
+func _fase_rede(mesma: bool) -> void:
+	var chave := fase_vista
+	match s.fase:
+		"acontecimento":
+			_atualizar(); _mostrar_acontecimento()
+		"negociacao":
+			_atualizar(); _proxima_proposta()
+		"planeamento":
+			_fechar_painel()
+			if s.ordens.has(EU):
+				enviado = true; ocupado = true; _atualizar(); _espera()
+			elif mesma:
+				enviado = false; ocupado = false; _atualizar(); _dica_planeamento()
+			else:
+				enviado = false; _iniciar_planeamento()
+		"movimento":
+			_fechar_painel(); ocupado = true; enviado = false
+			_pos_dica("Os navios fazem-se ao mar.")
+			await _colocar_navios(true)
+			if chave == fase_vista: _atualizar()
+		"combate":
+			_atualizar(); _proximo_combate()
+		"resolucao":
+			_fechar_painel(); ocupado = true; enviado = false
+			await _colocar_navios(true)
+			if chave != fase_vista: return
+			_atualizar()
+			if _eu().pronto: _espera()
+			else: _mostrar_resolucao()
+		"terminado":
+			_atualizar(); _mostrar_final()
+
+# Chegou estado novo sem mudar de fase: alguém ficou pronto, respondeu a um acordo ou escolheu a manobra.
+func _mesma_fase() -> void:
+	_atualizar()
+	match s.fase:
+		"negociacao":
+			if ecra_rede == "propor": return
+			if ecra_rede.begins_with("proposta:"):
+				for a in s.acordos:
+					if "proposta:" + str(a.id) == ecra_rede and a.estado == "pendente": return
+			_proxima_proposta()
+		"combate":
+			if not ecra_rede.begins_with("combate:"): _proximo_combate()
+		_:
+			if ecra_rede == "espera": _espera()
+
+# Faixa de cima a dizer por quem se espera.
+func _espera() -> void:
+	ecra_rede = "espera"
+	var faltam := []
+	for j in s.jogadores:
+		if not j.bot and not j.pronto and j.id != EU: faltam.append(j.nome)
+	if faltam.is_empty(): _pos_dica("A avançar…")
+	elif faltam.size() <= 3: _pos_dica("À espera de " + " e ".join(faltam) + ".")
+	else: _pos_dica("À espera de %d jogadores." % faltam.size())
+
+func _process(delta: float) -> void:
+	if rede == null: return
+	tique += delta
+	if tique < 0.5: return
+	tique = 0.0
+	var seg: int = rede.segundos()
+	dica.text = texto_dica + ("  ·  %d s" % seg if seg > 0 and texto_dica != "" and s.fase != "movimento" else "")
+
+# Entre o acontecimento e as ordens: propor acordos ou seguir.
+func _painel_negociacao() -> void:
+	if _eu().pronto:
+		_fechar_painel(); ocupado = true; _espera(); return
+	ocupado = true
+	_pos_dica("Negociação")
+	var cx := _abrir_painel("Negociação", Rect2(336, 170, 1000, 0), false, false)
+	ecra_rede = "negociacao"
+	cx.add_child(_t("Podes propor um acordo a um rival antes das ordens.", 28))
+	var grelha := GridContainer.new()
+	grelha.columns = 3
+	grelha.add_theme_constant_override("h_separation", 10)
+	grelha.add_theme_constant_override("v_separation", 10)
+	for j in s.jogadores:
+		if j.id == EU: continue
+		var b := _botao_linha(j.nome, false, false)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.pressed.connect(func(): _propor(j.id, _proxima_proposta))
+		grelha.add_child(b)
+	cx.add_child(grelha)
+	var b := Estilo.botao("Seguir para as ordens", 36, 560)
+	b.pressed.connect(func():
+		if not _mandar({"t": "pronto"}): return
+		_eu().pronto = true
+		_painel_negociacao())
+	cx.add_child(b)
+
 func _entrar_fase() -> void:
+	if rede:
+		_fase_rede(false); return
 	_atualizar()
 	match s.fase:
 		"acontecimento": _mostrar_acontecimento()
@@ -468,7 +627,12 @@ func _mostrar_acontecimento() -> void:
 	linha.add_child(col)
 	cx.add_child(linha)
 	var b := Estilo.botao("Continuar")
-	b.pressed.connect(_negociar)
+	if rede:
+		b.pressed.connect(func():
+			if not _mandar({"t": "pronto"}): return
+			_eu().pronto = true
+			_fechar_painel(); _espera())
+	else: b.pressed.connect(_negociar)
 	cx.add_child(b)
 
 func _negociar() -> void:
@@ -485,6 +649,8 @@ func _proxima_proposta() -> void:
 	for x in s.acordos:
 		if x.para == EU and x.estado == "pendente":
 			a = x; break
+	if a == null and rede:
+		_painel_negociacao(); return
 	if a == null:
 		Mo.abrir_planeamento(s)
 		Guardar.gravar(s)
@@ -493,12 +659,23 @@ func _proxima_proposta() -> void:
 	ocupado = true
 	var cx := _abrir_painel("Proposta de %s" % Mo.nome_j(s, a.de), Rect2(386, 300, 900, 0), false, false)
 	var extra := _fundo("res://arte/ecras/07-diplomacia.webp", false)
+	if rede: ecra_rede = "proposta:" + str(a.id)
 	_ensinar("acordo", "Um rival propõe um acordo. Com um pacto de paz não se podem atacar nesta ronda.")
 	if a.texto: cx.add_child(_t("“%s”" % a.texto, 26))
 	cx.add_child(_t("Oferece: %s" % _lado(a.dar), 30, true))
 	cx.add_child(_t("Pede: %s" % _lado(a.receber), 30, true))
 	if a.pacto: cx.add_child(_t("Inclui um pacto de não agressão nesta ronda.", 26))
 	# os três botões são os do desenho
+	var responder := func(sim: bool, contra: bool):
+		if not _mandar({"t": "responderAcordo", "id": a.id, "aceitar": sim}): return
+		a.estado = "respondido"
+		if contra: _propor(a.de, _proxima_proposta)
+		else: _proxima_proposta()
+	if rede:
+		_botao_desenho(extra, Rect2(160, 790, 420, 130), "Recusar", responder.bind(false, false))
+		_botao_desenho(extra, Rect2(600, 790, 470, 130), "Negociar", responder.bind(false, true))
+		_botao_desenho(extra, Rect2(1090, 790, 420, 130), "Aceitar", responder.bind(true, false))
+		return
 	var aceitar := func():
 		var e := Mo.responder_acordo(s, EU, a.id, true)
 		if e != "":
@@ -517,6 +694,7 @@ var prop := {"dou": 0, "peco": 0, "pacto": true}
 func _propor(alvo: String, depois: Callable) -> void:
 	var nome := Mo.nome_j(s, alvo)
 	var cx := _abrir_painel("Acordo com %s" % nome, Rect2(386, 150, 900, 0), true, false)
+	if rede: ecra_rede = "propor"
 	for lado in [["dou", "Dou"], ["peco", "Peço"]]:
 		var linha := HBoxContainer.new()
 		linha.add_theme_constant_override("separation", 14)
@@ -541,6 +719,11 @@ func _propor(alvo: String, depois: Callable) -> void:
 	nao.pressed.connect(func(): depois.call())
 	var sim := Estilo.botao("Propor", 38, 340)
 	sim.pressed.connect(func():
+		if rede:
+			if not _mandar({"t": "acordo", "oferta": {"para": alvo, "pacto": prop.pacto, "dar": {"moedas": prop.dou}, "receber": {"moedas": prop.peco}}}): return
+			_aviso("Proposta enviada a %s." % nome)
+			prop = {"dou": 0, "peco": 0, "pacto": true}
+			depois.call(); return
 		var r := Mo.propor_acordo(s, EU, {"para": alvo, "pacto": prop.pacto, "dar": {"moedas": prop.dou}, "receber": {"moedas": prop.peco}})
 		if r.has("erro"):
 			_aviso(r.erro); return
@@ -602,6 +785,21 @@ func _dica_planeamento() -> void:
 func _atualizar_fichas() -> void:
 	for c in fichas.get_children(): c.queue_free()
 	if s.fase != "planeamento": return
+	if rede and not enviado:
+		# o servidor guarda o rascunho e usa-o se o relógio acabar antes de se tocar em Navegar
+		var r := JSON.stringify({"movimentos": plano.movimentos, "acoes": plano.acoes, "armazem": []})
+		if r != rascunho and rede.ligada:
+			rascunho = r
+			rede.enviar({"t": "rascunho", "ordens": JSON.parse_string(r)})
+	if enviado:
+		var alt := Estilo.botao("Alterar ordens", 30, 0)
+		alt.custom_minimum_size = Vector2(0, 76)
+		alt.pressed.connect(func():
+			if not _mandar({"t": "ordens", "cancelar": true}): return
+			enviado = false; ocupado = false; ecra_rede = ""
+			_atualizar(); _dica_planeamento())
+		fichas.add_child(alt)
+		return
 	for a in plano.acoes:
 		var b := Estilo.botao(Estilo.limpo(Mo.descrever_acao(s, a)) + "  ×", 28, 0)
 		b.custom_minimum_size = Vector2(0, 68)
@@ -616,6 +814,12 @@ func _navegar() -> void:
 	_fechar_painel()
 	_pos_dica("")
 	var acoes: Array = Mo.ordenar(plano.acoes, func(a, b): return PESO.get(a.tipo, 5) - PESO.get(b.tipo, 5))
+	if rede:
+		if not _mandar({"t": "ordens", "ordens": {"movimentos": plano.movimentos, "acoes": acoes, "armazem": []}}):
+			ocupado = false; _dica_planeamento(); return
+		enviado = true
+		_atualizar(); _espera()
+		return
 	for j in s.jogadores:
 		if j.bot: Mo.submeter_ordens(s, j.id, B.jogar_planeamento_bot(s, j.id))
 	var e := Mo.submeter_ordens(s, EU, {"movimentos": plano.movimentos, "acoes": acoes, "armazem": []})
@@ -638,6 +842,8 @@ func _proximo_combate() -> void:
 	for x in s.combates:
 		if x.resultado == null and (x.atacante == EU or x.defensor == EU) and x.escolhas.get("a" if x.atacante == EU else "d") == null:
 			c = x; break
+	if c == null and rede:
+		ocupado = true; _espera(); return
 	if c == null:
 		Mo.resolver(s)
 		await _colocar_navios(true)
@@ -648,6 +854,7 @@ func _proximo_combate() -> void:
 	var rival: String = Mo.nome_j(s, c.defensor) if atac else ("um navio sem bandeira" if c.anonimo else Mo.nome_j(s, c.atacante))
 	var cx := _abrir_painel(("Atacas %s" % rival) if atac else ("És atacado por %s" % rival), Rect2(136, 548, 1400, 0), false, false)
 	var extra := _fundo("res://arte/ecras/06-combate.webp")
+	if rede: ecra_rede = "combate:" + str(c.id)
 	_ensinar("combate", "Escolhe em segredo. Bombardear tira casco, Abordar rouba carga, Manobrar defende e Retirar foge.")
 	var meu = Mo.navio(s, c.navioA if atac else c.navioD)
 	var outro = Mo.navio(s, c.navioD if atac else c.navioA)
@@ -661,7 +868,11 @@ func _proximo_combate() -> void:
 		col.size_flags_horizontal = SIZE_EXPAND_FILL
 		var b := Estilo.botao(D.MANOBRAS[m].nome, 36, 320)
 		b.pressed.connect(func():
-			Mo.escolher_manobra(s, EU, c.id, m); _proximo_combate())
+			if rede:
+				if not _mandar({"t": "manobra", "combate": c.id, "manobra": m}): return
+				c.escolhas["a" if atac else "d"] = m
+			else: Mo.escolher_manobra(s, EU, c.id, m)
+			_proximo_combate())
 		col.add_child(b)
 		var d := _t(D.MANOBRAS[m].desc, 20)
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -672,6 +883,7 @@ func _proximo_combate() -> void:
 
 # Ilustração de referência por trás do painel aberto; devolve a camada para pôr números por cima.
 func _pos_dica(txt: String) -> void:
+	texto_dica = txt
 	dica.text = txt
 	lbl.fundo_dica.visible = txt != ""
 
@@ -740,6 +952,13 @@ func _mostrar_resolucao() -> void:
 		for t in outros: cx.add_child(_t("• " + t, 25))
 	var ultima: bool = s.ronda >= s.rondasTotal
 	var b := Estilo.botao("Ver resultado final" if ultima else "Próxima ronda", 36, 460)
+	if rede:
+		b.pressed.connect(func():
+			if not _mandar({"t": "pronto"}): return
+			_eu().pronto = true
+			_fechar_painel(); _espera())
+		painel.get_node("m/v").add_child(b)
+		return
 	b.pressed.connect(func():
 		_fechar_painel()
 		Mo.fim_ronda(s)
@@ -757,7 +976,8 @@ func _mostrar_final() -> void:
 		cx.add_child(_t("Prestígio %d · Entrepostos %d · Política %d · Missão %d · Dinheiro %d · Descobertas %d · Contratos %d\nMissão: %s %s" % [p.prestigio, p.entrepostos, p.politica, p.missao, p.dinheiro, p.descobertas, p.contratos, D.MISSOES[l.missao].nome, "(cumprida)" if l.missaoOk else "(por cumprir)"], 23))
 	var b := Estilo.botao("Menu", 36, 360)
 	b.pressed.connect(func():
-		Guardar.apagar()
+		if rede: rede.sair(true)
+		else: Guardar.apagar()
 		get_tree().change_scene_to_file("res://cenas/menu.tscn"))
 	painel.get_node("m/v").add_child(b)
 
@@ -1027,9 +1247,10 @@ func _icone_acao(a: Dictionary) -> String:
 
 # ---------- painéis de informação ----------
 func _abrir_pausa() -> void:
-	if ocupado: return
+	if ocupado and not (rede and painel == null): return
 	var cx := _abrir_painel("Pausa", Rect2(336, 200, 1000, 0), true, true)
-	cx.add_child(_t("A partida fica guardada no início de cada ronda.", 28))
+	if rede: cx.add_child(_t("Sala %s. Se saíres, voltas a entrar pelo menu, em Nova partida, Com amigos." % rede.codigo, 28))
+	else: cx.add_child(_t("A partida fica guardada no início de cada ronda.", 28))
 	var linha := HBoxContainer.new()
 	linha.alignment = BoxContainer.ALIGNMENT_CENTER
 	linha.add_theme_constant_override("separation", 20)
@@ -1039,9 +1260,16 @@ func _abrir_pausa() -> void:
 	bd.pressed.connect(func():
 		dicas_vistas = []; _gravar_dicas(); _fechar_painel(); _aviso("As dicas voltam a aparecer."))
 	var b := Estilo.botao("Menu", 34, 290)
-	b.pressed.connect(func(): get_tree().change_scene_to_file("res://cenas/menu.tscn"))
+	b.pressed.connect(func():
+		if rede: rede.sair(false)
+		get_tree().change_scene_to_file("res://cenas/menu.tscn"))
 	linha.add_child(br); linha.add_child(bd); linha.add_child(b)
 	cx.add_child(linha)
+	if rede and rede.sou_anfitriao():
+		var av := Estilo.botao("Avançar sem esperar", 34, 560)
+		av.pressed.connect(func():
+			_mandar({"t": "avancar"}); _fechar_painel())
+		cx.add_child(av)
 
 const REGRAS := [
 	["Objetivo", "Ter mais Pontos de Legado (PL) no fim das rondas."],
@@ -1205,6 +1433,9 @@ func _jogar_carta(carta: String, alvo = null) -> void:
 				b.pressed.connect(func(): _jogar_carta(carta, o[0]))
 				cx.add_child(b)
 			return
+	if rede:
+		if _mandar({"t": "carta", "carta": carta, "alvo": alvo}): _fechar_painel()
+		return
 	var r := Mo.jogar_carta(s, EU, carta, alvo)
 	_aviso(r.get("erro", r.get("msg", "")))
 	_atualizar()
@@ -1263,6 +1494,8 @@ func _abrir_painel(titulo: String, zona: Rect2, modal: bool, fechar: bool) -> VB
 	return caixa
 
 func _fechar_painel() -> void:
+	ecra_rede = ""
+	if balao and is_instance_valid(balao): balao.queue_free()
 	for k in hud: hud[k].visible = true
 	if painel and is_instance_valid(painel): painel.queue_free()
 	painel = null

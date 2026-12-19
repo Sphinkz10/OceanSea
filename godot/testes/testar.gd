@@ -85,12 +85,12 @@ func teste_guardar() -> void:
 		var s := Mo.criar_partida(jogadores, 77)
 		Mo.iniciar_ronda(s)
 		while s.fase != "terminado":
-			if guardar: s = Guardar._inteiros(JSON.parse_string(JSON.stringify(s)))
+			if guardar: s = Guardar.inteiros(JSON.parse_string(JSON.stringify(s)))
 			Mo.abrir_negociacao(s)
 			for k in 2:
 				for j in s.jogadores: B.negociar_bot(s, j.id)
 			Mo.abrir_planeamento(s)
-			if guardar: s = Guardar._inteiros(JSON.parse_string(JSON.stringify(s)))
+			if guardar: s = Guardar.inteiros(JSON.parse_string(JSON.stringify(s)))
 			for j in s.jogadores: Mo.submeter_ordens(s, j.id, B.jogar_planeamento_bot(s, j.id))
 			Mo.fechar_planeamento(s)
 			if Mo.precisa_combate(s):

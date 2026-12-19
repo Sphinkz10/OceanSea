@@ -78,3 +78,9 @@ O jogo está a passar para Godot 4.8: primeiro em 2D com os ecrãs de referênci
 - `npm run godot:web` — exporta para `public/godot/` (sem threads, para funcionar no Safari do iPhone). O servidor serve-a em `/godot/`.
 
 A versão web original (`/`) fica online como referência até a versão Godot a igualar.
+
+## Jogar com amigos, cada um no seu telemóvel
+
+No jogo em `/godot/`: Nova partida, Com amigos. Quem cria a sala recebe um código de 4 letras e pode partilhar a ligação (`/godot/?sala=ABCD`). O servidor de salas (`server/servidor.js`) é o árbitro: cada telemóvel recebe o estado sem os segredos dos outros e só envia as suas decisões. Se a rede cair, o jogo volta a ligar-se sozinho e recupera o lugar.
+
+Testes: `node sim/jogadores-rede.mjs` joga uma partida inteira com telemóveis simulados; `godot/testes/jogar_rede.gd` entra numa sala e joga pela interface real.

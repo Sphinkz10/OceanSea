@@ -771,3 +771,27 @@ export function vistaJogador(s, id) {
     resumoMeu: s.resumo ? s.resumo.acoes[id] : null,
   };
 }
+
+// Estado completo visto por um jogador, com os segredos dos outros apagados. Serve o cliente Godot,
+// que desenha o jogo com as mesmas funções de leitura do motor.
+export function estadoPara(s, id) {
+  const c = JSON.parse(JSON.stringify(s));
+  c.rng = 0; c.seed = 0; c.baralhoCartas = []; c.baralhoContratos = []; c.baralhoAcontecimentos = []; c.descarte = [];
+  for (const j of c.jogadores) {
+    if (j.id === id) continue;
+    j.dinheiro = 0; j.divida = 0; j.cartas = j.cartas.map(() => '?'); j.missao = '';
+    j.pistas = 0; j.segredosVistos = []; j.registo = []; j.intel = []; j.efeitos = {}; j.armazens = {}; j.licencas = [];
+  }
+  for (const n of c.navios) if (n.dono !== id) { n.carregado = somaCarga(n.carga) > 0; n.carga = {}; }
+  c.ordens = s.ordens[id] ? { [id]: c.ordens[id] } : {};
+  c.acordos = c.acordos.filter((a) => a.de === id || a.para === id || a.estado === 'aceite');
+  for (const k of c.combates) {
+    if (k.resultado) continue;
+    const meu = k.atacante === id ? 'a' : k.defensor === id ? 'd' : null;
+    k.escolhas = meu && k.escolhas[meu] ? { [meu]: k.escolhas[meu] } : {};
+    if (k.anonimo && k.atacante !== id) k.atacante = '';
+  }
+  c.registo = c.registo.slice(-60);
+  if (c.resumo) c.resumo = { ...c.resumo, acoes: c.resumo.acoes[id] ? { [id]: c.resumo.acoes[id] } : {} };
+  return c;
+}
