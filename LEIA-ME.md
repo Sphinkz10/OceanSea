@@ -47,7 +47,7 @@ O manual deixa estes pontos em aberto. Estão todos em `shared/dados.js` e mudam
 - **Recrutamento:** nova escuna por 10 moedas (máximo de 2 navios). Canhões, reforço do casco e porão maior custam 4, e tripulação custa 3. Na Baía do Ferro tudo custa menos 1, e a reparação também.
 - **Contratos públicos:** baralho de 12, com 3 visíveis de cada vez.
 - **Acontecimentos:** 10 tipos (tempestade, furacão, festa, colheita, escassez, patrulha, calmaria, nevoeiro, regata e feira).
-- **Dinheiro:** 10 moedas valem 1 PL.
+- **Dinheiro:** 6 moedas valem 1 PL (o manual V2.1 dizia 10; alterado a 19/12/2026 com as missões, ver EQUILIBRIO em shared/dados.js).
 - **Informador:** revela as ordens do rival quando o planeamento termina, antes do combate. No manual dizia "próxima ronda".
 
 ## Simulador de equilíbrio

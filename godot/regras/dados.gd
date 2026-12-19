@@ -282,12 +282,12 @@ const ACONTECIMENTOS = [
 ]
 
 const MISSOES = {
-	"sombras": {"nome": "Mercador das Sombras", "desc": "Concluir contratos públicos em três portos diferentes e realizar uma venda clandestina."},
-	"diplomata": {"nome": "Diplomata", "desc": "Obter influência em três portos e concluir um acordo registado com outro jogador."},
-	"corsario": {"nome": "Corsário", "desc": "Vencer duas interceções contra jogadores diferentes e terminar com um navio operacional."},
+	"sombras": {"nome": "Mercador das Sombras", "desc": "Concluir contratos públicos em dois portos diferentes e realizar uma venda clandestina. Começas com a carta Contrabandista."},
+	"diplomata": {"nome": "Diplomata", "desc": "Obter influência em cinco portos e concluir um acordo registado com outro jogador."},
+	"corsario": {"nome": "Corsário", "desc": "Vencer uma interceção e terminar com um navio operacional."},
 	"cartografo": {"nome": "Cartógrafo", "desc": "Descobrir três locais e recuperar um artefacto raro."},
-	"senhor": {"nome": "Senhor dos Portos", "desc": "Construir dois entrepostos e liderar politicamente dois portos."},
-	"rotas": {"nome": "Mestre das Rotas", "desc": "Transportar mercadorias por quatro ligações marítimas diferentes e concluir dois contratos públicos."}
+	"senhor": {"nome": "Senhor dos Portos", "desc": "Construir dois entrepostos e liderar politicamente um porto."},
+	"rotas": {"nome": "Mestre das Rotas", "desc": "Transportar mercadorias por quatro ligações marítimas diferentes e concluir um contrato público."}
 }
 
 const COMPANHIAS = [
@@ -314,14 +314,14 @@ const MODOS = {
 const TEMPOS = {"negociacao": 180, "planeamento": 90, "combate": 30}
 
 const EQUILIBRIO = {
-	"moedasPorPL": 10,
+	"moedasPorPL": 6,
 	"influenciaProgressiva": 0,
-	"sombrasComCarta": false,
-	"diplomataPortos": 3,
-	"sombrasPortos": 3,
-	"rotasContratos": 2,
-	"corsarioVitorias": 2,
-	"senhorPortos": 2
+	"sombrasComCarta": true,
+	"diplomataPortos": 5,
+	"sombrasPortos": 2,
+	"rotasContratos": 1,
+	"corsarioVitorias": 1,
+	"senhorPortos": 1
 }
 
 static func modo_para(n: int) -> String:

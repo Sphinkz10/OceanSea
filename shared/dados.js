@@ -127,12 +127,12 @@ export const ACONTECIMENTOS = [
 ];
 
 export const MISSOES = {
-  sombras:    { nome: 'Mercador das Sombras', desc: 'Concluir contratos públicos em três portos diferentes e realizar uma venda clandestina.' },
-  diplomata:  { nome: 'Diplomata',            desc: 'Obter influência em três portos e concluir um acordo registado com outro jogador.' },
-  corsario:   { nome: 'Corsário',             desc: 'Vencer duas interceções contra jogadores diferentes e terminar com um navio operacional.' },
+  sombras:    { nome: 'Mercador das Sombras', desc: 'Concluir contratos públicos em dois portos diferentes e realizar uma venda clandestina. Começas com a carta Contrabandista.' },
+  diplomata:  { nome: 'Diplomata',            desc: 'Obter influência em cinco portos e concluir um acordo registado com outro jogador.' },
+  corsario:   { nome: 'Corsário',             desc: 'Vencer uma interceção e terminar com um navio operacional.' },
   cartografo: { nome: 'Cartógrafo',           desc: 'Descobrir três locais e recuperar um artefacto raro.' },
-  senhor:     { nome: 'Senhor dos Portos',    desc: 'Construir dois entrepostos e liderar politicamente dois portos.' },
-  rotas:      { nome: 'Mestre das Rotas',     desc: 'Transportar mercadorias por quatro ligações marítimas diferentes e concluir dois contratos públicos.' },
+  senhor:     { nome: 'Senhor dos Portos',    desc: 'Construir dois entrepostos e liderar politicamente um porto.' },
+  rotas:      { nome: 'Mestre das Rotas',     desc: 'Transportar mercadorias por quatro ligações marítimas diferentes e concluir um contrato público.' },
 };
 
 // Identidade visual de cada companhia (modelo de navio + retrato + cor).
@@ -161,6 +161,7 @@ export const modoPara = (n) => n <= 2 ? 'duelo' : n <= 6 ? 'rivais' : 'conselho'
 
 export const TEMPOS = { negociacao: 180, planeamento: 90, combate: 30 };
 
-// Afinação do equilíbrio. Os valores por omissão são os do manual V2.1.
-export const EQUILIBRIO = { moedasPorPL: 10, influenciaProgressiva: 0, sombrasComCarta: false, diplomataPortos: 3, sombrasPortos: 3, rotasContratos: 2, corsarioVitorias: 2, senhorPortos: 2 };
+// Afinação do equilíbrio aprovada a 19/12/2026 (o manual V2.1 tinha: 10 moedas por PL, sombras 3 portos sem carta,
+// diplomata 3 portos, corsário 2 vitórias, senhor 2 portos liderados, rotas 2 contratos).
+export const EQUILIBRIO = { moedasPorPL: 6, influenciaProgressiva: 0, sombrasComCarta: true, diplomataPortos: 5, sombrasPortos: 2, rotasContratos: 1, corsarioVitorias: 1, senhorPortos: 1 };
 if (typeof process !== 'undefined' && process.env && process.env.EQ) Object.assign(EQUILIBRIO, JSON.parse(process.env.EQ));
