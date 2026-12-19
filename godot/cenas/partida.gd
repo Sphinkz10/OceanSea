@@ -554,8 +554,12 @@ func _opcoes(n: Dictionary, p: String) -> Array:
 func _abrir_porto(p: String) -> void:
 	var porto: Dictionary = D.PORTOS[p]
 	var esquerda: bool = ILHA[p].x > 836
-	var cx := _abrir_painel(porto.nome, Rect2(24, 96, 930, 722) if esquerda else Rect2(718, 90, 930, 624), false, true)
+	var nv = Mo.navio(s, sel) if sel != "" else null
+	# com o navio a caminho deste porto abre o ecrã ilustrado do porto; senão, só um painel sobre o mapa
+	var dentro: bool = s.fase == "planeamento" and nv != null and plano.movimentos.get(nv.id, nv.porto) == p
+	var cx := _abrir_painel(porto.nome, Rect2(750, 20, 900, 900) if dentro else (Rect2(24, 96, 930, 722) if esquerda else Rect2(718, 90, 930, 624)), false, true)
 	painel_porto = p
+	if dentro: _fundo_porto()
 	var eu := _eu()
 	var procura := []
 	for m in porto.procura:
@@ -576,12 +580,44 @@ func _abrir_porto(p: String) -> void:
 	cx.add_child(_t("Ações de %s (%d de 2 escolhidas)" % [n.nome, plano.acoes.size()], 27, true))
 	# primeiro o que se pode fazer agora; o que está bloqueado fica no fim
 	var ops := _opcoes(n, p)
+	var livres := []; var presas := []
 	for o in ops:
-		if o.falta == "" or _planeada(o.a) != null: cx.add_child(_linha_acao(o, p))
-	for o in ops:
-		if o.falta != "" and _planeada(o.a) == null: cx.add_child(_linha_acao(o, p))
+		var custo: int = int(o.preco) if o.has("max") else int(o.get("saldo", 0))
+		if _planeada(o.a) != null or (o.falta == "" and not (custo < 0 and -custo > _saldo_planeado())): livres.append(o)
+		else: presas.append(o)
+	for o in livres + presas: cx.add_child(_linha_acao(o, p))
 	mercado.call()
 	_info_porto(cx, p)
+
+func _fundo_porto() -> void:
+	var fundo := TextureRect.new()
+	fundo.texture = load("res://arte/ecras/porto-jogo.webp")
+	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fundo.size = REF
+	fundo.mouse_filter = MOUSE_FILTER_STOP
+	painel.add_child(fundo)
+	painel.move_child(fundo, 0)
+	var extra := Control.new()
+	extra.size = REF
+	extra.mouse_filter = MOUSE_FILTER_IGNORE
+	painel.add_child(extra)
+	painel.move_child(extra, 1)
+	# barra do desenho: moedas que sobram depois das ações escolhidas, e porão
+	var c := 0; var cap := 0
+	for n in Mo.navios_de(s, EU):
+		c += Mo.soma_carga(n.carga); cap += n.capacidade
+	var moedas := Estilo.etiqueta(str(_saldo_planeado()), 40)
+	moedas.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	moedas.size = Vector2(110, 48); moedas.position = Vector2(270, 30)
+	extra.add_child(moedas)
+	var porao := Estilo.etiqueta("Porão %d/%d" % [c, cap], 34)
+	porao.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	porao.size = Vector2(170, 48); porao.position = Vector2(372, 33)
+	extra.add_child(porao)
+	var voltar := Estilo.botao("Mapa", 40, 250)
+	voltar.position = Vector2(24, 176)
+	voltar.pressed.connect(_fechar_painel)
+	extra.add_child(voltar)
 
 func _info_porto(cx: VBoxContainer, p: String) -> void:
 	var lid = Mo.lideres(s)[p]

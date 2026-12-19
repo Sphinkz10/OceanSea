@@ -60,7 +60,7 @@ func _init() -> void:
 					cena._tocar_porto(dest)
 					await process_frame
 					for k in 2:
-						var bs: Array = botoes(cena.painel, []).filter(func(b): return not (b.text in ["×", "−", "+"]) and not b.text.contains("Escolhida") and not b.text.contains("\n("))
+						var bs: Array = botoes(cena.painel, []).filter(func(b): return not (b.text in ["×", "−", "+", "Mapa"]) and not b.text.contains("Escolhida") and not b.text.contains("\n("))
 						if bs.is_empty(): break
 						bs[r.randi() % bs.size()].pressed.emit()
 						await process_frame
